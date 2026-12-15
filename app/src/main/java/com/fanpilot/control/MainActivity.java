@@ -92,6 +92,7 @@ public class MainActivity extends Activity {
     radio = new Radio(this);
     updater = new Updater(this);
     selected = prefs.getString("room", null);
+    house = "house".equals(getIntent().getAction());
     ScrollView scroll = new ScrollView(this);
     scroll.setBackgroundColor(BG);
     scroll.setOnApplyWindowInsetsListener(
@@ -110,6 +111,10 @@ public class MainActivity extends Activity {
   }
 
   public void onStop() {
+    if (HomeState.listener == refreshHome) HomeState.listener = null;
+    SyncService.learning = null;
+    holding = false;
+    root.removeCallbacks(tick);
     radio.stop();
     lights.clear();
     if (selected != null && estimate != null) estimate.setText(lightSummary(selected));
@@ -118,6 +123,11 @@ public class MainActivity extends Activity {
 
   public void onRequestPermissionsResult(int code, String[] p, int[] results) {
     super.onRequestPermissionsResult(code, p, results);
+    if (code == 93) {
+      if (results.length > 0 && results[0] == 0) startSync();
+      else note("Enable notifications for visible sync controls.");
+      return;
+    }
     Runnable pending = resumeSetup;
     resumeSetup = null;
     if (results.length == 0) return;
@@ -138,6 +148,13 @@ public class MainActivity extends Activity {
     String k = selected;
     boolean empty = k == null;
     if (!empty) prefs.edit().putString("room", k).apply();
+    estimate = null;
+    countdown = null;
+    if (empty) house = false;
+    if (house) {
+      dashboard();
+      return;
+    }
     int h =
         Math.min(
             Math.max(dp(340), getResources().getDisplayMetrics().widthPixels),
@@ -173,12 +190,12 @@ public class MainActivity extends Activity {
           else options(k, keys);
         });
     if (!empty) {
-      TextView groups = label(top, "Groups", 14, INK);
+      TextView groups = label(top, "House", 14, INK);
       groups.setBackground(fill(0x77211321, 20));
       groups.setGravity(17);
       groups.setWidth(dp(74));
       groups.setMinHeight(dp(40));
-      groups.setOnClickListener(v -> picker());
+      groups.setOnClickListener(v -> showHouse(true));
       top.removeView(settings);
       top.addView(settings);
       int size = Math.min(dp(250), h - dp(140));
@@ -266,13 +283,11 @@ public class MainActivity extends Activity {
     estimate = label(l, lightSummary(k), 14, MINT);
     estimate.setOnClickListener(v -> correct(k));
     LinearLayout quick = box(l, true);
-    action(quick, "Dim", CHIP, () -> adjust(k, "Brightness", -10));
-    action(quick, "Bright", CHIP, () -> adjust(k, "Brightness", 10))
-        .setContentDescription("Increase brightness");
-    action(quick, "K −", CHIP, () -> adjust(k, "Warmth", 10)).setContentDescription("Warmer light");
+    hold(quick, "Dim", k, 40);
+    hold(quick, "Bright", k, 20);
+    hold(quick, "K −", k, 24);
     action(quick, "Cycle", CHIP, () -> cycle(k));
-    action(quick, "K +", CHIP, () -> adjust(k, "Warmth", -10))
-        .setContentDescription("Cooler light");
+    hold(quick, "K +", k, 36);
     slider(l, k, "Warmth", 50, 0);
     View divider = new View(this);
     divider.setBackgroundColor(0x55efdbed);
@@ -308,43 +323,23 @@ public class MainActivity extends Activity {
         CHIP,
         () ->
             menu(
-                "Direction · wait for blades to stop",
-                new String[] {"Forward", "Reverse"},
+                "Wait for blades to stop",
+                new String[] {"Forward", "Reverse", "Toggle direction · may start fan"},
                 () -> extra(k, 21, 0),
-                () -> extra(k, 21, 1)));
+                () -> extra(k, 21, 1),
+                () -> extra(k, 71, 0)));
     action(modes, "Breeze", CHIP, () -> extra(k, 51, 2));
-    action(
-        modes,
-        "2 h timer",
-        CHIP,
-        () ->
-            confirm(
-                "Start a two-hour timer?",
-                "Sends the timer command to "
-                    + title(k)
-                    + ". Which outputs turn off depends on the fixture.",
-                "Start",
-                () -> extra(k, 65, 120)));
+    action(modes, "Timer", CHIP, () -> timer(k));
     LinearLayout tools = box(l, true);
     action(tools, "All off", CHIP, () -> extra(k, 111, 0));
-    action(
-        tools,
-        radio.watching ? "Stop listening" : "Listen to remote",
-        radio.watching ? MINT : CHIP,
-        () -> {
-          if (radio.watching) {
-            radio.stopScan();
-            render();
-          } else withBluetooth(true, radio::watch);
-        });
-    status =
-        label(
-            l,
-            radio.watching
-                ? "Listening while open · estimates only"
-                : "Tap the light estimate to correct it.",
-            13,
-            MUTED);
+    action(tools, "Moon", CHIP, () -> extra(k, 35, 0));
+    action(tools, "Modes", CHIP, () -> fanModes(k));
+    countdown = label(l, detail(k), 14, MINT);
+    LinearLayout features = box(l, true);
+    action(features, "My scenes", CHIP, () -> library(k));
+    action(features, "More", CHIP, () -> more(k));
+    action(l, syncTitle(), SyncService.active == null ? CHIP : MINT, this::sync);
+    status = label(l, "Hold Dim, Bright or K to repeat · estimates only", 13, MUTED);
     status.setGravity(17);
     if (!group(k)) {
       TextView remove = label(l, "Remove device", 15, GOLD);
@@ -363,25 +358,12 @@ public class MainActivity extends Activity {
         () -> forget(k));
   }
 
-  void adjust(String k, String setting, int amount) {
-    if (!radio.ready(false)) return;
-    int old = prefs.getInt(k + setting, setting.equals("Brightness") ? 85 : 50);
-    prefs
-        .edit()
-        .putInt(
-            k + setting, Math.max(setting.equals("Warmth") ? 0 : 1, Math.min(100, old + amount)))
-        .remove(k + "scene")
-        .apply();
-    tone(k);
-    render();
-  }
-
   void cycle(String k) {
     if (!radio.ready(false)) return;
     int w = prefs.getInt(k + "Warmth", 50);
-    prefs.edit().putInt(k + "Warmth", w < 25 ? 50 : w < 75 ? 100 : 0).remove(k + "scene").apply();
-    tone(k);
-    render();
+    int next = w < 25 ? 50 : w < 75 ? 100 : 0;
+    for (String id : targets(k)) radio.send(id, 33, 64, next == 100 ? 0 : 255, next == 0 ? 0 : 255);
+    if (group(k)) prefs.edit().putInt(k + "Warmth", next).apply();
   }
 
   void extra(String k, int command, int arg) {
@@ -426,6 +408,8 @@ public class MainActivity extends Activity {
 
   void updateLight(String id, Boolean value) {
     if (!names.contains(id)) return;
+    if (value == null) prefs.edit().remove(id + "estimate").apply();
+    else prefs.edit().putBoolean(id + "estimate", value).apply();
     if (value == null) lights.remove(id);
     else lights.put(id, value);
     if (selected != null && estimate != null) estimate.setText(lightSummary(selected));
@@ -442,6 +426,7 @@ public class MainActivity extends Activity {
 
   void mark(String key, Boolean value) {
     for (String id : targets(key)) updateLight(id, value);
+    if (house) render();
   }
 
   int res(String id) {
@@ -600,6 +585,12 @@ public class MainActivity extends Activity {
         .setItems(
             items,
             (d, i) -> {
+              if (s.startsWith("#")) {
+                Set<String> list =
+                    new HashSet<>(prefs.getStringSet(k + "library", Collections.emptySet()));
+                list.add(s.substring(1));
+                prefs.edit().putStringSet(k + "library", list).apply();
+              }
               prefs
                   .edit()
                   .putInt(k + s + "b", b)
@@ -854,6 +845,9 @@ public class MainActivity extends Activity {
           }
         }
     e.apply();
+    Panel.update(this);
+    if (devices().isEmpty() && SyncService.active != null)
+      stopService(new Intent(this, SyncService.class));
     render();
   }
 
@@ -1217,5 +1211,567 @@ public class MainActivity extends Activity {
                 "This deletes the local profile. Your physical fixture stays paired.",
                 "Remove",
                 () -> forget(k)));
+  }
+
+  boolean house, holding;
+  final Runnable refreshHome =
+      () -> {
+        readEstimates();
+        if (!holding) render();
+      };
+
+  void readEstimates() {
+    lights.clear();
+    for (String id : devices())
+      if (prefs.contains(id + "estimate")) lights.put(id, prefs.getBoolean(id + "estimate", false));
+  }
+
+  final Runnable tick =
+      new Runnable() {
+        public void run() {
+          if (house) render();
+          else if (countdown != null && selected != null) countdown.setText(detail(selected));
+          root.postDelayed(this, 15000);
+        }
+      };
+  TextView countdown;
+
+  public void onStart() {
+    super.onStart();
+    HomeState.listener = refreshHome;
+    refreshHome.run();
+    root.postDelayed(tick, 15000);
+  }
+
+  public void onNewIntent(Intent i) {
+    super.onNewIntent(i);
+    if ("house".equals(i.getAction())) showHouse(true);
+  }
+
+  public void onBackPressed() {
+    if (house) showHouse(false);
+    else super.onBackPressed();
+  }
+
+  void showHouse(boolean enabled) {
+    house = enabled;
+    render();
+    ((ScrollView) root.getParent()).scrollTo(0, 0);
+  }
+
+  String syncTitle() {
+    return SyncService.active == null
+        ? "Enable background sync"
+        : SyncService.active.scan == null ? "Sync · reconnecting" : "Sync · listening";
+  }
+
+  void sync() {
+    if (SyncService.active != null) {
+      confirm(
+          "Stop remote sync?",
+          "Listening, phone timers, sleep ramps and routines will pause. Fixture timers run"
+              + " independently.",
+          "Stop",
+          () -> stopService(new Intent(this, SyncService.class)));
+      return;
+    }
+    confirm(
+        "Background sync",
+        "Keep listening for your saved remotes and run routines while FanPilot is closed. This uses"
+            + " Bluetooth and battery. Android may delay or stop the service. Stop it here or from"
+            + " the notification.",
+        "Enable",
+        () ->
+            withBluetooth(
+                false,
+                () ->
+                    withBluetooth(
+                        true,
+                        () -> {
+                          if (Build.VERSION.SDK_INT >= 33
+                              && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                                  != 0)
+                            requestPermissions(
+                                new String[] {android.Manifest.permission.POST_NOTIFICATIONS}, 93);
+                          else startSync();
+                        })));
+  }
+
+  void startSync() {
+    try {
+      startForegroundService(new Intent(this, SyncService.class));
+    } catch (Exception e) {
+      note("Open FanPilot and check Nearby devices permission.");
+    }
+  }
+
+  String detail(String id) {
+    if (group(id)) {
+      int timers = 0;
+      long soon = Long.MAX_VALUE;
+      for (String member : targets(id)) {
+        long end =
+            Math.max(
+                prefs.getLong(member + "deadline", 0), prefs.getLong(member + "phoneTimer", 0));
+        if (end > System.currentTimeMillis()) {
+          timers++;
+          soon = Math.min(end, soon);
+        }
+      }
+      if (timers > 0)
+        return timers
+            + " timers · next in "
+            + ((soon - System.currentTimeMillis() + 59999) / 60000)
+            + " min";
+    }
+
+    int speed = prefs.getInt(id + "speed", -1);
+    String label =
+        prefs.getString(
+            id + "mode", speed < 0 ? "Fan unknown" : speed == 0 ? "Fan off" : "Fan " + speed);
+    if (prefs.contains(id + "reverse"))
+      label += prefs.getBoolean(id + "reverse", false) ? " · Reverse" : " · Forward";
+    long end = Math.max(prefs.getLong(id + "deadline", 0), prefs.getLong(id + "phoneTimer", 0));
+    if (end > 0)
+      label +=
+          end <= System.currentTimeMillis()
+              ? " · Timer elapsed"
+              : " · " + ((end - System.currentTimeMillis() + 59999) / 60000) + " min left";
+    if (prefs.getLong(id + "ramp", 0) > 0) label += " · Slowing";
+    return label;
+  }
+
+  void dashboard() {
+    root.setPadding(dp(16), dp(16), dp(16), dp(30));
+    LinearLayout bar = box(root, true);
+    TextView title = label(bar, "Whole house", 27, INK);
+    title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+    TextView back = label(bar, "Remote  ›", 16, GOLD);
+    back.setMinHeight(dp(48));
+    back.setGravity(17);
+    back.setOnClickListener(v -> showHouse(false));
+    label(root, devices().size() + " devices  ·  " + lightSummary(ALL), 14, MUTED);
+    LinearLayout actions = box(root, true);
+    action(
+        actions,
+        SyncService.active == null ? "Enable sync" : syncTitle(),
+        SyncService.active == null ? GOLD : MINT,
+        this::sync);
+    action(
+        actions,
+        "All off",
+        CHIP,
+        () ->
+            confirm(
+                "All devices",
+                "Turn off every saved light and fan?",
+                "All off",
+                () -> extra(ALL, 111, 0)));
+    status = label(root, "Last commands only · tap a room for controls", 13, MUTED);
+    if (prefs.contains("lastError")) {
+      TextView warning = label(root, prefs.getString("lastError", "") + " · Dismiss", 14, GOLD);
+      warning.setOnClickListener(
+          v -> {
+            prefs.edit().remove("lastError").apply();
+            render();
+          });
+    }
+    for (String id : devices()) {
+      LinearLayout card = panel(), row = box(card, true);
+      TextView name = heading(row, title(id), "lamp");
+      name.setLayoutParams(new LinearLayout.LayoutParams(0, dp(50), 1));
+      Boolean light = lights.get(id);
+      TextView badge =
+          label(
+              row,
+              light == null ? "Unknown" : light ? "On" : "Off",
+              15,
+              light == null ? MUTED : light ? GOLD : MINT);
+      badge.setBackground(fill(CHIP, 12));
+      badge.setPadding(dp(15), dp(7), dp(15), dp(7));
+      badge.setOnClickListener(v -> correct(id));
+      String bright =
+          prefs.contains(id + "Brightness")
+              ? prefs.getInt(id + "Brightness", 0) + "% light · "
+              : "";
+      label(card, bright + detail(id), 15, INK);
+      long changed = prefs.getLong(id + "changed", 0);
+      if (changed != 0)
+        label(
+            card,
+            (prefs.getBoolean(id + "heard", false) ? "Remote" : "Phone")
+                + " · "
+                + android.text.format.DateUtils.getRelativeTimeSpanString(
+                    changed, System.currentTimeMillis(), 60000),
+            13,
+            MUTED);
+      card.setOnClickListener(
+          v -> {
+            selected = id;
+            showHouse(false);
+          });
+      LinearLayout buttons = box(card, true);
+      action(buttons, "Light on", CHIP, () -> power(id, true));
+      action(buttons, "Light off", CHIP, () -> power(id, false));
+      action(
+          buttons,
+          "Fan off",
+          CHIP,
+          () -> {
+            if (radio.ready(false)) speed(id, 0);
+          });
+    }
+    action(
+        root,
+        "Fixtures & groups",
+        CHIP,
+        () -> {
+          house = false;
+          render();
+          picker();
+        });
+  }
+
+  void hold(LinearLayout row, String text, String k, int direction) {
+    Runnable step =
+        () -> {
+          if (!radio.ready(false) || radio.current != null || !radio.queue.isEmpty()) return;
+          for (String id : targets(k)) {
+            boolean old = id.endsWith("-FFF000") || id.endsWith("-FFF001");
+            int cmd = direction == 20 ? 4 : direction == 40 ? 5 : direction == 24 ? 6 : 7;
+            radio.send(id, old ? cmd : 33, old ? 0 : direction, 0, 0);
+          }
+        };
+    TextView b = action(row, text, CHIP, step);
+    Runnable repeat =
+        new Runnable() {
+          public void run() {
+            if (holding && b.isAttachedToWindow()) {
+              step.run();
+              b.postDelayed(this, 480);
+            }
+          }
+        };
+    b.setOnLongClickListener(
+        v -> {
+          holding = true;
+          repeat.run();
+          return true;
+        });
+    b.setOnTouchListener(
+        (v, e) -> {
+          if (e.getActionMasked() == MotionEvent.ACTION_UP
+              || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+            if (holding) {
+              holding = false;
+              b.removeCallbacks(repeat);
+              root.post(refreshHome);
+            }
+          }
+          return false;
+        });
+  }
+
+  void timer(String k) {
+    String[] choices = {
+      "15 min",
+      "30 min",
+      "1 hour",
+      "2 hours",
+      "3 hours",
+      "4 hours",
+      "6 hours · phone",
+      "8 hours · phone",
+      "Custom · phone",
+      "Cancel timer"
+    };
+    new AlertDialog.Builder(this)
+        .setTitle("Off timer · " + title(k))
+        .setItems(
+            choices,
+            (d, i) -> {
+              if (i == 8) {
+                NumberPicker n = new NumberPicker(this);
+                n.setMinValue(15);
+                n.setMaxValue(480);
+                n.setValue(90);
+                new AlertDialog.Builder(this)
+                    .setTitle("Minutes · phone timer")
+                    .setView(n)
+                    .setPositiveButton("Start", (v, w) -> setTimer(k, n.getValue(), true))
+                    .setNegativeButton("Cancel", null)
+                    .show();
+              } else
+                setTimer(
+                    k, new int[] {15, 30, 60, 120, 180, 240, 360, 480, 0, 0}[i], i == 6 || i == 7);
+            })
+        .show();
+  }
+
+  void setTimer(String k, int minutes, boolean phone) {
+    if (phone && SyncService.active == null) {
+      note("Enable sync first, then choose your timer again.");
+      sync();
+      return;
+    }
+    if (minutes == 0) {
+      for (String id : targets(k)) prefs.edit().remove(id + "phoneTimer").apply();
+      render();
+    }
+    if (!radio.ready(false)) return;
+    for (String id : targets(k)) {
+      if (phone && prefs.getLong(id + "deadline", 0) > System.currentTimeMillis()) {
+        note("Cancel the fixture timer first.");
+        return;
+      }
+    }
+    for (String id : targets(k)) {
+      if (phone)
+        prefs
+            .edit()
+            .putLong(id + "phoneTimer", System.currentTimeMillis() + minutes * 60000L)
+            .apply();
+      else {
+        prefs.edit().remove(id + "phoneTimer").apply();
+        radio.send(id, 65, minutes, 0, 0);
+      }
+    }
+    render();
+    note(
+        phone
+            ? "Phone will request All off. Keep sync on."
+            : minutes == 0
+                ? "Cancel requested · verify on fixture"
+                : "Timer requested · verify on fixture");
+  }
+
+  void fanModes(String k) {
+    menu(
+        "Fan modes",
+        new String[] {
+          "Natural breeze",
+          "Sleep mode",
+          "Slow down every 15 min",
+          "Normal · stop slowing down",
+          "Toggle beep · experimental"
+        },
+        () -> extra(k, 51, 2),
+        () -> extra(k, 51, 1),
+        () -> {
+          if (SyncService.active == null) {
+            note("Enable sync first, then choose slow down.");
+            sync();
+            return;
+          }
+          boolean any = false;
+          for (String id : targets(k))
+            if (prefs.getInt(id + "speed", 0) > 1) {
+              prefs.edit().putLong(id + "ramp", System.currentTimeMillis() + 900000).apply();
+              any = true;
+            }
+          note(any ? "Slowing to speed 1 · keep sync on" : "Select speed 2 or higher first.");
+          render();
+        },
+        () -> {
+          for (String id : targets(k)) prefs.edit().remove(id + "ramp").apply();
+          extra(k, 51, 0);
+        },
+        () ->
+            confirm(
+                "Toggle fixture beep?",
+                "Only some receivers support this command. It can turn sound on or off.",
+                "Send",
+                () -> extra(k, 72, 0)));
+  }
+
+  void library(String k) {
+    List<String> names = new ArrayList<>(prefs.getStringSet(k + "library", Collections.emptySet()));
+    Collections.sort(names);
+    names.add(0, "Save current settings…");
+    new AlertDialog.Builder(this)
+        .setTitle("My scenes")
+        .setItems(
+            names.toArray(new String[0]),
+            (d, i) -> {
+              if (i == 0) {
+                EditText input = new EditText(this);
+                input.setHint("Scene name");
+                input.setSingleLine();
+                new AlertDialog.Builder(this)
+                    .setTitle("New scene")
+                    .setView(input)
+                    .setPositiveButton(
+                        "Next",
+                        (v, w) -> {
+                          String n = input.getText().toString().trim();
+                          if (n.isEmpty() || names.contains(n)) {
+                            note("Choose a new name");
+                            return;
+                          }
+                          saveScene(k, "#" + n);
+                        })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+              } else {
+                String n = names.get(i);
+                menu(
+                    n,
+                    new String[] {"Apply", "Replace with current settings", "Delete"},
+                    () -> applyScene(k, "#" + n),
+                    () -> saveScene(k, "#" + n),
+                    () ->
+                        confirm(
+                            "Delete scene?",
+                            n,
+                            "Delete",
+                            () -> {
+                              Set<String> list =
+                                  new HashSet<>(
+                                      prefs.getStringSet(k + "library", Collections.emptySet()));
+                              list.remove(n);
+                              String s = k + "#" + n;
+                              prefs
+                                  .edit()
+                                  .putStringSet(k + "library", list)
+                                  .remove(s + "b")
+                                  .remove(s + "w")
+                                  .remove(s + "f")
+                                  .apply();
+                            }));
+              }
+            })
+        .show();
+  }
+
+  void more(String k) {
+    if (group(k)) {
+      menu(
+          "Group",
+          new String[] {"Edit group", "Choose widget target"},
+          () -> groupEditor(ALL.equals(k) ? null : k),
+          () -> pin(k));
+      return;
+    }
+    menu(
+        title(k),
+        new String[] {
+          "Routines",
+          "Learn a button",
+          "Saved buttons",
+          "Choose widget target",
+          "Setup · edit fixture"
+        },
+        () -> Routines.show(this, k),
+        () -> learnButton(k),
+        () -> buttons(k),
+        () -> pin(k),
+        () -> edit(k));
+  }
+
+  void pin(String k) {
+    prefs.edit().putString("widgetTarget", k).apply();
+    Panel.update(this);
+    note("Widget controls " + title(k));
+  }
+
+  void learnButton(String k) {
+    if (SyncService.active == null) {
+      note("Enable sync, then choose Learn a button again.");
+      sync();
+      return;
+    }
+    AlertDialog listen =
+        new AlertDialog.Builder(this)
+            .setTitle("Press one button")
+            .setMessage(
+                "Use the remote linked to "
+                    + title(k)
+                    + ". Setup and unpair commands are excluded.")
+            .setNegativeButton("Cancel", null)
+            .show();
+    listen.setOnDismissListener(d -> SyncService.learning = null);
+    SyncService.learning =
+        (source, b) -> {
+          if (!listen.isShowing() || !HomeState.matches(prefs, k, source)) return;
+          int c = b >>> 24;
+          if (!Arrays.asList(
+                  4, 5, 6, 7, 9, 16, 17, 18, 19, 21, 22, 33, 35, 49, 50, 51, 65, 71, 72, 81, 111)
+              .contains(c)) {
+            note("Unsupported button");
+            return;
+          }
+          listen.dismiss();
+          EditText input = new EditText(this);
+          input.setHint("Button name");
+          input.setSingleLine();
+          new AlertDialog.Builder(this)
+              .setTitle("Save remote button")
+              .setView(input)
+              .setPositiveButton(
+                  "Save",
+                  (d, w) -> {
+                    String n = input.getText().toString().trim();
+                    if (n.isEmpty()) return;
+                    Set<String> list =
+                        new HashSet<>(prefs.getStringSet(k + "buttons", Collections.emptySet()));
+                    list.add(n);
+                    prefs
+                        .edit()
+                        .putStringSet(k + "buttons", list)
+                        .putString(k + "btn/" + n, source + "/" + b)
+                        .apply();
+                    note("Available under Saved buttons");
+                  })
+              .setNegativeButton("Cancel", null)
+              .show();
+        };
+    root.postDelayed(
+        () -> {
+          if (listen.isShowing()) listen.dismiss();
+        },
+        30000);
+  }
+
+  void buttons(String k) {
+    List<String> list = new ArrayList<>(prefs.getStringSet(k + "buttons", Collections.emptySet()));
+    if (list.isEmpty()) {
+      learnButton(k);
+      return;
+    }
+    new AlertDialog.Builder(this)
+        .setTitle("Saved buttons")
+        .setItems(
+            list.toArray(new String[0]),
+            (d, i) -> {
+              String n = list.get(i), key = k + "btn/" + n;
+              menu(
+                  n,
+                  new String[] {"Send", "Delete"},
+                  () -> {
+                    String[] parts = prefs.getString(key, "").split("/");
+                    String source = parts[0];
+                    int b = Integer.parseInt(parts[1]);
+                    int c = b >>> 24, a = (b >>> 16) & 255, x = (b >>> 8) & 255, y = b & 255;
+                    if (source.startsWith("R:1-") && c != 33) {
+                      if (c == 49 || c == 50) {
+                        a = c == 50 ? 32 : 0;
+                        c = 49;
+                      } else if (c == 21 || c == 51 || c == 65 || c == 81) {
+                        a = x;
+                        if (c == 81) c = 65;
+                      }
+                    }
+                    if (radio.ready(false)) radio.sendAs(source, k, c, a, x, y);
+                  },
+                  () -> {
+                    list.remove(n);
+                    prefs
+                        .edit()
+                        .putStringSet(k + "buttons", new HashSet<>(list))
+                        .remove(key)
+                        .apply();
+                  });
+            })
+        .show();
   }
 }

@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical" android:padding="8dp" android:background="#361e2f">
+<TextView android:id="@+id/room" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:textSize="17sp" android:textColor="#ffb68f" android:text="FanPilot" android:padding="6dp"/>
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+<Button android:id="@+id/on" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:text="On"/>
+<Button android:id="@+id/off" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:text="Off"/>
+<Button android:id="@+id/stop" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:text="Fan off" android:textSize="12sp"/>
+</LinearLayout></LinearLayout>

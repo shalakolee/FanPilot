@@ -158,7 +158,7 @@ final class Protocol {
           .put((byte) y)
           .put((byte) 0x83)
           .put((byte) tx)
-          .put((byte) 0)
+          .put((byte) (cmd == 33 ? a : 0))
           .put((byte) (seed ^ (id >> 16)))
           .put((byte) seed)
           .putShort((short) seed);

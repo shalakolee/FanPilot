@@ -171,7 +171,7 @@ final class Remote {
       b[1] = -1;
       if (cmd == 49) b[14] = 0;
       Arrays.fill(b, 15, 26, (byte) 0);
-      if (cmd == 4 || cmd == 5) {
+      if (cmd >= 4 && cmd <= 7) {
         b[15] = (byte) 128;
         b[16] = 2;
       }

@@ -4,25 +4,37 @@
 
 [Private phone builds](https://github.com/shalakolee/FanPilot/tree/main/downloads) require Android 12 or newer. Keep FanLamp Pro installed until each fixture works. Allow Nearby devices and enable Bluetooth. Retry your first action after granting permission.
 
-![Setup and sample group controls](preview.png)
+![Whole-house overview and sample group controls](preview.png)
 
 ## Room controls and groups
 
 If you have build 1, install the latest build over it once and configure updates for this repository. The package and signing identity are unchanged. The old update token is not used. You can revoke it if no other app needs it.
 
-* Tap **Groups** or the room name to switch targets. Choose **Create group**, enter a name, select fixtures and save. **All devices** appears with two or more fixtures and includes future additions. Edit or delete a saved group from the gear menu. A fixture can belong to several groups.
+* Tap the room name to switch targets. Choose **Create group**, enter a name, select fixtures and save. **All devices** appears with two or more fixtures and includes future additions. Edit or delete a saved group from the gear menu. A fixture can belong to several groups.
 * Drag the illuminated arc to set brightness. Release to broadcast. Use the warmth slider for the color mix. Use **On** or **Off** for a specific light command. Some remotes interpret both as a toggle.
 * Hold **Night**, **Relax** or **Focus** to save the current brightness and warmth and select a fan speed, stop, or leave it unchanged. Tap a scene to turn on the light and apply it. Each group and each fixture has its own scenes.
 * Choose a local room photo from the gear menu. The default image is illustrative.
 * A group uses six speed steps. A three-speed fan maps steps 1–2, 3–4 and 5–6 to low, medium and high. Each receiver gets its own broadcast. Keep the app open and nearby until the queue finishes. Large groups take longer. Group settings show your last selection for that group. Individual actions or external remotes can change the actual state.
 
-## Controls and light estimates
+## FanPilot 1.8
 
-* **Settings → Remove device** removes the selected fixture from the phone and its groups after confirmation. The same action appears below each fixture’s controls. Physical pairing stays intact.
-* **Dim** and **Bright** adjust the saved brightness. **K −** makes the light warmer and **K +** makes it cooler. **Cycle** rotates among warm, neutral and cool mixes. The Night scene defaults to dim warm light.
-* **F / R** chooses forward or reverse. Stop the fan and wait until the blades stop first. **Breeze** selects natural wind. **2 h timer** requests a timer on the fixture itself. **All off** targets both light and fan for the selected fixture or group. Receiver support varies.
-* The Bluetooth protocol has no live state query. The light estimate starts unknown and clears when FanPilot stops. It tracks Android starting a power broadcast, which does not guarantee delivery. Tap the estimate to correct it without sending a command.
-* **Listen to remote** follows recognized light, brightness, warmth and speed buttons from matching remotes while FanPilot is open. Relative steps are estimates based on existing settings. A toggle needs a known starting state. Missed presses, timers, other apps and wall switches can leave estimates inaccurate. Listening ends when the screen leaves the foreground or a setup scan starts. For a previously copied fixture use **Learn with this fixture** once to link the handset.
+Tap **House** to see individual devices, last commands and group totals. Tap a card to open its remote. Tap a light badge to correct its estimate without sending a command. Use **Settings → Remove device** to remove a fixture from the phone and its groups.
+
+### Remote controls
+
+* **Moon** sends the native night command. **Night** remains an editable scene. **My scenes** saves additional named scenes. Hold **Dim**, **Bright**, **K −** or **K +** to repeat commands. **Cycle** sends the remote’s warm, cool or neutral command.
+* Stop the fan and wait for the blades to stop before using **F / R**. A direction toggle may start the fan. **Breeze** selects natural wind. **Modes** offers sleep mode, gradual slowdown to speed 1, normal mode, and an experimental beep toggle. Choose speed 2 or higher before gradual slowdown.
+* **Timer** offers fixture presets from 15 minutes through four hours, including two hours. Cancellation requests a zero-minute timer. Verify the result on the fixture. **Custom**, six and eight hours are phone timers that send All off to the chosen targets. The countdown is an estimate. **All off** controls both light and fan.
+* With sync active choose **More → Learn a button** on an individual fixture. Press a supported button on the linked remote and name it. **Saved buttons** sends it or deletes it. Setup and unpair commands are excluded. Use Auto detect for wall-switch pairing.
+* Choose **More → Choose widget target**, then add FanPilot from Android’s widget picker. All widget instances share one room or group. Tap its title to open House. Add the FanPilot tile using Android’s Quick Settings editor to open House.
+
+### Background sync and routines
+
+Choose **House → Enable sync**, allow Nearby devices and notifications, and keep Bluetooth on. A connected-device foreground service listens for matching Bluetooth remote commands even after leaving the app. Stop from the notification or the sync button. After a restart, force stop or Android battery restriction, check the sync button and re-enable if necessary. A previously copied fixture may need **Learn with this fixture** once.
+
+Estimates persist locally. They reflect phone broadcasts and observed remote presses. This protocol has no live state query or delivery confirmation. A toggle needs a known starting state. Missed presses, other apps, timers and wall switches can leave estimates stale. Hardware support varies.
+
+**More → Routines** on a fixture schedules daily commands by local time, sunrise or sunset. Solar schedules use manually entered home coordinates stored on the phone, shared across rooms. Tap a routine to delete it. Keep background sync running and the phone nearby for routines, phone timers and gradual slowdown. Android may delay or skip these while asleep. Avoid relying on them for time-critical shutoff.
 
 ## Learn from a handheld remote
 

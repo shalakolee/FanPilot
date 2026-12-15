@@ -332,4 +332,88 @@ public class GroupTest {
     a.onStop();
     assertTrue(a.lights.isEmpty());
   }
+
+  @Test
+  public void nativeRemoteFrames() throws Exception {
+    String key = "R:3-02227574-00-100056";
+    assertArrayEquals(
+        bytes("F0081000FE1BAABB593A64881FFB1A503E8B9BAF7161ADA4523A"),
+        Protocol.packet(key, 44, 0xA4AD, 35, 0, 0, 0));
+    assertArrayEquals(
+        bytes("F00810000C4956CFAA390C25EB5FB97B71A015071F3BCC7CF4B6"),
+        Protocol.packet(key, 128, 0x7ccc, 33, 64, 255, 255));
+    assertArrayEquals(
+        bytes("5655188752B65F2B5E00FC31515C509AF7DB0A3AFE0AD813AE7B8B6057"),
+        Protocol.packet("R:1-00014057-00-000056", 128, 0xe7df, 33, 64, 255, 255));
+  }
+
+  @Test
+  public void backgroundAndDashboard() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    String source = "R:3-02227574-00-100056";
+    a.saveFixture(source, "Desk");
+    a.showHouse(true);
+    HomeState bg = new HomeState(a.getApplicationContext());
+    bg.observe(source, 35 << 24, 100);
+    assertEquals(Boolean.TRUE, a.lights.get(source));
+    assertTrue(a.house);
+    a.onStop();
+    bg.observe(source, 0x33020000, 500);
+    bg.observe(source, 0x410f0000, 800);
+    assertTrue(a.lights.isEmpty());
+    a.onStart();
+    assertTrue(a.detail(source).contains("Breeze"));
+    assertTrue(a.detail(source).contains("min left"));
+    assertEquals(Boolean.TRUE, a.lights.get(source));
+    bg.observe(source, 111 << 24, 1100);
+    assertEquals(Boolean.FALSE, a.lights.get(source));
+    a.showHouse(false);
+    assertFalse(a.house);
+  }
+
+  @Test
+  public void routinesRunOnce() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    String key = "3-D2135C22-02-208000";
+    a.saveFixture(key, "Office");
+    List<Integer> sent = new ArrayList<>();
+    Radio r =
+        new Radio(a) {
+          void send(String k, int cmd, int arg, int x, int y) {
+            sent.add(cmd);
+          }
+        };
+    Calendar now = Calendar.getInstance();
+    now.set(2026, 2, 20, 20, 0, 0);
+    a.prefs
+        .edit()
+        .putStringSet(key + "rules", Collections.singleton("1200/2"))
+        .putLong(key + "phoneTimer", now.getTimeInMillis() - 5000)
+        .apply();
+    Routines.tick(r, now.getTimeInMillis());
+    Routines.tick(r, now.getTimeInMillis() + 30000);
+    assertEquals(Arrays.asList(111, 35), sent);
+    now.setTimeZone(TimeZone.getTimeZone("UTC"));
+    assertEquals(365, Routines.solar(now, 0, 0, false), 10);
+    assertEquals(1090, Routines.solar(now, 0, 0, true), 10);
+  }
+
+  @Test
+  public void serviceLifecycle() {
+    android.app.Application c = RuntimeEnvironment.getApplication();
+    Shadows.shadowOf(c)
+        .grantPermissions(
+            android.Manifest.permission.BLUETOOTH_SCAN,
+            android.Manifest.permission.BLUETOOTH_CONNECT,
+            android.Manifest.permission.BLUETOOTH_ADVERTISE,
+            android.Manifest.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE,
+            android.Manifest.permission.FOREGROUND_SERVICE);
+    org.robolectric.android.controller.ServiceController<SyncService> controller =
+        Robolectric.buildService(SyncService.class).create();
+    SyncService s = controller.get();
+    s.onStartCommand(null, 0, 1);
+    assertSame(s, SyncService.active);
+    controller.destroy();
+    assertNull(SyncService.active);
+  }
 }
