@@ -6,125 +6,83 @@ import android.content.pm.*;
 import android.net.Uri;
 import android.os.*;
 import android.provider.Settings;
-import android.security.keystore.*;
-import android.util.Base64;
 import android.widget.*;
 import java.io.*;
 import java.net.*;
 import java.security.*;
-import javax.crypto.*;
-import javax.crypto.spec.GCMParameterSpec;
-import org.json.*;
 
 final class Updater {
   final MainActivity a;
   final android.content.SharedPreferences p;
   boolean checking;
-  static final String API =
-      "https://api.github.com/repos/shalakolee/FanPilot/contents/downloads?ref=main";
-  static final String KEY = "fanpilot_update_token";
+  static final String BASE =
+      "https://raw.githubusercontent.com/shalakolee/FanPilot/main/downloads/";
+  static final long CHECK_INTERVAL = 60 * 60 * 1000L;
 
   Updater(MainActivity a) {
     this.a = a;
     p = a.getSharedPreferences("updates_fanpilot", 0);
-  }
-
-  javax.crypto.SecretKey key() throws Exception {
-    KeyStore k = KeyStore.getInstance("AndroidKeyStore");
-    k.load(null);
-    if (!k.containsAlias(KEY)) {
-      KeyGenerator g = KeyGenerator.getInstance("AES", "AndroidKeyStore");
-      g.init(
-          new KeyGenParameterSpec.Builder(
-                  KEY, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-              .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-              .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-              .build());
-      g.generateKey();
+    // Drop both generations of stored credentials without decrypting them.
+    for (SharedPreferences old :
+        new SharedPreferences[] {p, a.getSharedPreferences("updates", 0)}) {
+      if (old.contains("token") || old.contains("iv"))
+        old.edit().remove("token").remove("iv").apply();
     }
-    return (javax.crypto.SecretKey) k.getKey(KEY, null);
+    if (!p.getBoolean("keyRemoved", false)) {
+      try {
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        store.deleteEntry("fanpilot_update_token");
+        p.edit().putBoolean("keyRemoved", true).apply();
+      } catch (Exception ignored) {
+      }
+    }
   }
 
-  void save(String t) throws Exception {
-    Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
-    c.init(Cipher.ENCRYPT_MODE, key());
-    p.edit()
-        .putString("token", Base64.encodeToString(c.doFinal(t.getBytes("UTF-8")), Base64.NO_WRAP))
-        .putString("iv", Base64.encodeToString(c.getIV(), Base64.NO_WRAP))
-        .apply();
+  boolean automatic() {
+    return p.getBoolean("automatic", true);
   }
 
-  String token() throws Exception {
-    String t = p.getString("token", null);
-    if (t == null) return "";
-    Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
-    c.init(
-        Cipher.DECRYPT_MODE,
-        key(),
-        new GCMParameterSpec(128, Base64.decode(p.getString("iv", ""), Base64.DEFAULT)));
-    return new String(c.doFinal(Base64.decode(t, Base64.DEFAULT)), "UTF-8");
+  void toggleAutomatic() {
+    p.edit().putBoolean("automatic", !automatic()).remove("lastCheck").apply();
+    a.render();
+    if (automatic()) check(true);
   }
 
-  void configure() {
-    if (a.isDestroyed()) return;
-    EditText e = new EditText(a);
-    e.setInputType(129);
-    new AlertDialog.Builder(a)
-        .setTitle("Private GitHub updates")
-        .setMessage(
-            "Enter a fine-grained GitHub token restricted to FanPilot, with Contents: Read-only."
-                + " The token is encrypted on this device.")
-        .setView(e)
-        .setNegativeButton("Cancel", null)
-        .setNeutralButton("Forget token", (d, w) -> p.edit().clear().apply())
-        .setPositiveButton(
-            "Save",
-            (d, w) -> {
-              try {
-                save(e.getText().toString().trim());
-                check(true);
-              } catch (Exception x) {
-                notice("Could not save update credential");
-              }
-            })
-        .show();
+  static long publishedBuild(String value) throws IOException {
+    String number = value.trim();
+    if (!number.matches("[1-9][0-9]{0,9}")) throw new IOException("Invalid build number");
+    long version = Long.parseLong(number);
+    if (version > 2100000000L) throw new IOException("Invalid build number");
+    return version;
+  }
+
+  static String apkUrl(long version) {
+    return BASE + "FanPilot-" + version + ".apk";
   }
 
   void notice(String s) {
     Toast.makeText(a, s, Toast.LENGTH_LONG).show();
   }
 
-  HttpURLConnection request(String url, String token, String accept) throws Exception {
+  HttpURLConnection request(String url) throws IOException {
     URL u = new URL(url);
-    for (int i = 0; i < 5; i++) {
-      if (!u.getProtocol().equals("https")) throw new IOException("HTTPS required");
-      HttpURLConnection c = (HttpURLConnection) u.openConnection();
-      c.setInstanceFollowRedirects(false);
-      c.setConnectTimeout(15000);
-      c.setReadTimeout(30000);
-      c.setRequestProperty("Accept", accept);
-      if (u.getHost().equals("api.github.com")) {
-        c.setRequestProperty("Authorization", "Bearer " + token);
-        c.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
-      }
+    if (!url.startsWith(BASE)) throw new IOException("Unexpected download location");
+    HttpURLConnection c = (HttpURLConnection) u.openConnection();
+    c.setInstanceFollowRedirects(false);
+    c.setUseCaches(false);
+    c.setConnectTimeout(15000);
+    c.setReadTimeout(30000);
+    try {
       int code = c.getResponseCode();
-      if (code >= 300 && code < 400) {
-        String loc = c.getHeaderField("Location");
-        c.disconnect();
-        if (loc == null) throw new IOException("Missing redirect");
-        u = new URL(u, loc);
-        continue;
-      }
-      if (code != 200) {
-        c.disconnect();
+      if (code != 200)
         throw new IOException(
-            code == 404
-                ? "No published release found, or token lacks repository Contents access"
-                : "GitHub HTTP " + code);
-      }
+            code == 404 ? "Public update feed unavailable" : "GitHub HTTP " + code);
       return c;
+    } catch (IOException e) {
+      c.disconnect();
+      throw e;
     }
-    throw new IOException("Too many redirects");
   }
 
   String readText(InputStream in) throws IOException {
@@ -132,7 +90,7 @@ final class Updater {
     byte[] b = new byte[4096];
     int n;
     while ((n = in.read(b)) != -1) {
-      if (out.size() + n > 2000000) throw new IOException("Release response too large");
+      if (out.size() + n > 64) throw new IOException("Release response too large");
       out.write(b, 0, n);
     }
     return out.toString("UTF-8");
@@ -140,40 +98,25 @@ final class Updater {
 
   void check(boolean manual) {
     if (checking || a.isDestroyed() || a.isFinishing()) return;
-    if (!p.contains("token")) {
-      if (manual) configure();
-      return;
-    }
+    long elapsed = System.currentTimeMillis() - p.getLong("lastCheck", 0);
+    if (!manual && (!automatic() || elapsed >= 0 && elapsed < CHECK_INTERVAL)) return;
     checking = true;
     new Thread(
             () -> {
               try {
-                String t = token();
-                HttpURLConnection c = request(API, t, "application/vnd.github+json");
-                JSONArray assets;
+                HttpURLConnection c = request(BASE + "latest.txt");
+                final long ver;
                 try (InputStream in = c.getInputStream()) {
-                  assets = new JSONArray(readText(in));
+                  ver = publishedBuild(readText(in));
                 } finally {
                   c.disconnect();
                 }
-                String asset = null;
-                long ver = 0;
-                for (int i = 0; i < assets.length(); i++) {
-                  JSONObject v = assets.getJSONObject(i);
-                  String n = v.getString("name");
-                  if (n.matches("FanPilot-[0-9]+\\.apk")) {
-                    long x = Long.parseLong(n.substring(9, n.length() - 4));
-                    if (x > ver) {
-                      ver = x;
-                      asset = v.getString("url");
-                    }
-                  }
-                }
+                p.edit().putLong("lastCheck", System.currentTimeMillis()).apply();
                 long installed =
                     a.getPackageManager()
                         .getPackageInfo(a.getPackageName(), 0)
                         .getLongVersionCode();
-                if (asset == null || ver <= installed) {
+                if (ver <= installed) {
                   a.runOnUiThread(
                       () -> {
                         checking = false;
@@ -181,7 +124,7 @@ final class Updater {
                       });
                   return;
                 }
-                final String download = asset;
+
                 final long version = ver;
                 a.runOnUiThread(
                     () -> {
@@ -192,7 +135,7 @@ final class Updater {
                           .setMessage(
                               "Build " + version + " is available. Download and verify it now?")
                           .setNegativeButton("Later", null)
-                          .setPositiveButton("Update", (d, w) -> download(download, version))
+                          .setPositiveButton("Update", (d, w) -> download(version))
                           .show();
                     });
               } catch (Exception x) {
@@ -206,7 +149,7 @@ final class Updater {
         .start();
   }
 
-  void download(String url, long ver) {
+  void download(long ver) {
     if (checking || a.isDestroyed()) return;
     checking = true;
     new Thread(
@@ -214,10 +157,7 @@ final class Updater {
               File tmp = new File(a.getCacheDir(), "update.part"),
                   apk = new File(a.getCacheDir(), "fanpilot-update.apk");
               try {
-                if (!url.startsWith(
-                    "https://api.github.com/repos/shalakolee/FanPilot/contents/downloads/FanPilot-"))
-                  throw new IOException("Unexpected asset URL");
-                HttpURLConnection c = request(url, token(), "application/vnd.github.raw+json");
+                HttpURLConnection c = request(apkUrl(ver));
                 try (InputStream in = c.getInputStream();
                     OutputStream out = new FileOutputStream(tmp)) {
                   byte[] b = new byte[8192];
@@ -240,6 +180,9 @@ final class Updater {
                         m.getPackageArchiveInfo(
                             tmp.getPath(), PackageManager.GET_SIGNING_CERTIFICATES);
                 if (next == null
+                    || old.signingInfo == null
+                    || next.signingInfo == null
+                    || old.signingInfo.getApkContentsSigners().length == 0
                     || !old.packageName.equals(next.packageName)
                     || next.getLongVersionCode() != ver
                     || ver <= old.getLongVersionCode()
@@ -268,6 +211,10 @@ final class Updater {
 
   void install() {
     if (a.isDestroyed()) return;
+    if (!new File(a.getCacheDir(), "fanpilot-update.apk").exists()) {
+      notice("No downloaded update");
+      return;
+    }
     if (!a.getPackageManager().canRequestPackageInstalls()) {
       new AlertDialog.Builder(a)
           .setTitle("Allow FanPilot updates")
@@ -285,10 +232,7 @@ final class Updater {
           .show();
       return;
     }
-    if (!new File(a.getCacheDir(), "fanpilot-update.apk").exists()) {
-      notice("No downloaded update");
-      return;
-    }
+
     Intent i = new Intent(Intent.ACTION_VIEW);
     i.setDataAndType(
         Uri.parse("content://com.fanpilot.control.updates/apk"),

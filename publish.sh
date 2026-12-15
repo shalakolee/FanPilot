@@ -12,8 +12,11 @@ apk="FanPilot-$version.apk"
 "$tools/apksigner" sign --ks "$HOME/.fanpilot/key.p12" --ks-pass file:"$HOME/.fanpilot/password" --out "$apk" "$src"
 "$tools/apksigner" verify --print-certs "$apk" | grep -F "$(cat signing.sha256)"
 test ! -e "downloads/$apk"
-mkdir -p downloads
+mkdir -p downloads build
 cp "$apk" downloads/
-git add -f "downloads/$apk"
+printf '%s\n' "$version" >downloads/latest.txt
+sed -E "s@/downloads/FanPilot-[0-9]+\.apk@/downloads/$apk@g" README.md >build/README-release.md
+cp build/README-release.md README.md
+git add -f "downloads/$apk" downloads/latest.txt README.md
 git commit -m "Release FanPilot build $version"
 git push origin HEAD:main

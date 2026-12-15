@@ -2157,7 +2157,12 @@ public class MainActivity extends Activity {
     section(update, "Updates");
     hint(update, versionLabel());
     action(update, "Check for updates", CHIP, () -> updater.check(true));
-    small(update, "Set up automatic checks", updater::configure);
+    action(
+        update,
+        updater.automatic() ? "Automatic checks · On" : "Automatic checks · Off",
+        updater.automatic() ? MINT : CHIP,
+        updater::toggleAutomatic);
+    hint(update, "Signed updates from GitHub. Android asks before installing.");
     small(update, "Install downloaded update", updater::install);
     if (k != null && !group(k)) small(primary, "Remove " + title(k), () -> removeDevice(k));
     status = hint(root, "");

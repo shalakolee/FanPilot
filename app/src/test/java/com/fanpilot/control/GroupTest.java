@@ -1020,4 +1020,44 @@ public class GroupTest {
     assertEquals(10, d.displayed());
     assertEquals(50, w.getProgress());
   }
+
+  @Test
+  public void publicUpdateFeedIsStrict() throws Exception {
+    assertEquals(19, Updater.publishedBuild("19\n"));
+    assertEquals(
+        "https://raw.githubusercontent.com/shalakolee/FanPilot/main/downloads/FanPilot-19.apk",
+        Updater.apkUrl(19));
+    for (String value :
+        Arrays.asList(
+            "", "0", "-1", "https://example.org/x.apk", "19/../../bad", "19\n20", "9999999999")) {
+      try {
+        Updater.publishedBuild(value);
+        fail(value);
+      } catch (java.io.IOException expected) {
+      }
+    }
+  }
+
+  @Test
+  public void publicUpdatesRemoveLegacyCredentialsAndAllowOptOut() {
+    android.app.Application app = RuntimeEnvironment.getApplication();
+    for (String name : new String[] {"updates", "updates_fanpilot"})
+      app.getSharedPreferences(name, 0)
+          .edit()
+          .putString("token", "dummy")
+          .putString("iv", "dummy")
+          .apply();
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    for (String name : new String[] {"updates", "updates_fanpilot"}) {
+      assertFalse(a.getSharedPreferences(name, 0).contains("token"));
+      assertFalse(a.getSharedPreferences(name, 0).contains("iv"));
+    }
+    a.go(MainActivity.SETTINGS);
+    assertTrue(a.updater.automatic());
+    find(a.root, "Automatic checks · On").performClick();
+    assertFalse(a.updater.automatic());
+    assertNotNull(find(a.root, "Automatic checks · Off"));
+    a.updater.check(false);
+    assertFalse(a.updater.checking);
+  }
 }

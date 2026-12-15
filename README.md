@@ -1,8 +1,12 @@
 # FanPilot
 
+FanPilot is an open-source Android remote for compatible Bluetooth ceiling fans and lights. It supports handheld remotes, room groups, local schedules, and optional phone sync over Wi-Fi. FanPilot is licensed under [GPLv3](LICENSE).
+
+[Download FanPilot for Android](https://raw.githubusercontent.com/shalakolee/FanPilot/main/downloads/FanPilot-19.apk) · [Release notes](https://github.com/shalakolee/FanPilot/releases)
+
 **Security notice** — A user reported “Harmful app blocked” for build 4. The cause remains unresolved. The Bluetooth changes in later builds do not resolve that warning. Keep Play Protect enabled and do not proceed past a security block.
 
-[Private phone builds](https://github.com/shalakolee/FanPilot/tree/main/downloads) require Android 12 or newer. Keep FanLamp Pro installed until each fixture works. Allow Nearby devices and enable Bluetooth. Retry your first action after granting permission.
+[Signed Android builds](https://github.com/shalakolee/FanPilot/tree/main/downloads) require Android 12 or newer. Keep FanLamp Pro installed until each fixture works. Allow Nearby devices and enable Bluetooth. Retry your first action after granting permission.
 
 ![Whole-house overview and sample group controls](preview.png)
 
@@ -22,7 +26,7 @@ FanPilot uses the current Android window width. Remote stacks the photo and cont
 
 ## Room controls and groups
 
-If you have build 1, install the latest build over it once and configure updates for this repository. The package and signing identity are unchanged. The old update token is not used. You can revoke it if no other app needs it.
+Existing installations can update in place. Keep the app installed to retain saved rooms and local settings.
 
 * Tap the room name to switch targets. Choose **Create group**, enter a name, select fixtures and save. **All devices** appears with two or more fixtures and includes future additions. Edit or delete a saved group in House. A fixture can belong to several groups.
 * Swipe left or right across the room photo or dial center to switch rooms. Drag the illuminated arc to set brightness. Release to broadcast. Use the warmth slider for the color mix. Tap the switch for light power. Some remotes interpret both as a toggle.
@@ -30,7 +34,7 @@ If you have build 1, install the latest build over it once and configure updates
 * Select a room or group and open Settings → Room photo. Take photo opens the system camera. Confirm the shot to see the new background on Remote. Choose photo opens your existing images. Cancel keeps your previous background. Reset photo restores the default. FanPilot keeps a resized camera copy in private app storage and removes it when replaced or reset. The camera app may keep its own copy.
 * A group uses six speed steps. A three-speed fan maps steps 1–2, 3–4 and 5–6 to low, medium and high. Each receiver gets its own broadcast. Keep the app open and nearby until the queue finishes. Large groups take longer. Group settings show your last selection for that group. Individual actions or external remotes can change the actual state.
 
-## FanPilot 2.6
+## FanPilot controls
 
 Use the bottom tabs to switch between **Remote**, **House**, **Scenes** and **Settings**. Tap a room in House to open its remote. The light switch uses the last estimate. When the estimate is mixed or unknown, the first tap requests On. Tap **Light** to correct the estimate or send light off directly. The round power icon turns off the selected fan and light together. The power icon at the top of House asks for confirmation before turning off the whole home. Scroll to the end of Settings to remove the selected fixture.
 
@@ -84,9 +88,11 @@ This uses the existing Bluetooth controller identity. FanPilot listens during se
 
 Choose **Auto detect** to listen for compatible commands from another phone running FanLamp Pro. Tap Finish and select only your own signals. Idle fixtures do not advertise their settings. With one phone, choose **Wall switch** in Auto detect to try automatic pairing using all three formats. Pairing may replace an existing controller. Power-cycle only the selected fixture and tap Pair within five seconds. Existing profiles remain usable after updating. File and bug report imports have been removed.
 
-## Private updates
+## Updates without a GitHub account
 
-Scroll to Updates in Settings to see the installed version and build. Choose Set up automatic checks. Enter a fine-grained GitHub token limited to the FanPilot repository with read-only Contents permission. The token is encrypted with Android Keystore. The app checks at launch and offers newer builds. It verifies package name, version and signing identity. Android requires installation approval. Replace expired tokens under Updates.
+Starting with FanPilot 2.7 (build 19), Settings → Updates offers automatic checks and a manual check. On launch, the app reads a public build number from GitHub, with a one-hour interval after a successful check. The manual check skips that wait. When you select Update, FanPilot downloads the numbered APK and verifies its package name, version and signing certificate before opening the Android installer. Android still requires installation approval.
+
+If an older build asks for a token, install build 19 or later over the old version once. The app removes its saved update credentials on startup. This does not revoke the token on GitHub. Revoke the old token in [GitHub settings](https://github.com/settings/personal-access-tokens) if nothing else uses it.
 
 ## Development
 
@@ -98,6 +104,6 @@ javac -d build/test app/src/main/java/com/fanpilot/control/{Protocol,Remote}.jav
 java -cp build/test com.fanpilot.control.Check
 ```
 
-For releases restore key.p12 and password to ~/.fanpilot with owner-only permissions. Never commit either. Increase versionCode and versionName, commit to the main branch, then run ./publish.sh with GitHub push access. The script verifies the original certificate and adds a numbered APK to the downloads folder.
+For releases restore key.p12 and password to ~/.fanpilot with owner-only permissions. Never commit either. Increase versionCode and versionName, commit to the main branch, then run ./publish.sh with GitHub push access. The script verifies the original certificate and publishes the numbered APK and downloads/latest.txt together. Only the signing key owner can publish compatible official updates.
 
 The updater is adapted from DeskPilot under GPLv3. Protocol implementation and reference vectors are based on [ha-ble-adv](https://github.com/NicoIIT/ha-ble-adv) under the MIT license in NOTICE.
