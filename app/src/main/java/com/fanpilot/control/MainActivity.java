@@ -790,36 +790,64 @@ public class MainActivity extends Activity {
       note("Already saved as " + title(k));
       return;
     }
-    String suffix =
-        candidates.size() > 1 ? " (" + (index + 1) + " of " + candidates.size() + ")" : "";
+    boolean more = index + 1 < candidates.size();
+    String format = (Remote.appFormat(k) ? "Phone" : "Remote") + " format " + k.charAt(2);
+    LinearLayout controls = box(null, false);
+    controls.setPadding(dp(18), dp(12), dp(18), 0);
+    TextView feedback =
+        label(
+            controls,
+            "Use the remote to set the light around half brightness. Tap Dim or Brighten and watch"
+                + " the light. Test On only with the light off.",
+            15,
+            INK);
+    LinearLayout row = box(controls, true);
     AlertDialog dialog =
         new AlertDialog.Builder(this)
-            .setTitle("Test remote" + suffix)
-            .setMessage(
-                "With the light off, tap Test light. Only save if your fixture responds. Some"
-                    + " remotes toggle the light.")
+            .setTitle("Test " + (index + 1) + " of " + candidates.size() + " · " + format)
+            .setView(controls)
             .setPositiveButton("It worked", null)
-            .setNegativeButton("Test light", null)
+            .setNegativeButton("Cancel", null)
             .setNeutralButton(
-                index + 1 < candidates.size() ? "Try next" : "Cancel",
+                more ? "Next format" : "Start over",
                 (d, w) -> {
-                  if (index + 1 < candidates.size()) remoteTest(candidates, index + 1);
+                  if (more) remoteTest(candidates, index + 1);
+                  else learnRemote();
                 })
             .show();
     dialog.getButton(-1).setEnabled(false);
-    dialog
-        .getButton(-2)
-        .setOnClickListener(
-            v ->
-                withBluetooth(
-                    false,
-                    () -> {
-                      if (!dialog.isShowing()) return;
-                      radio.send(k, 16, 0, 0, 0);
-                      dialog.getButton(-1).setEnabled(true);
-                      dialog.setMessage(
-                          "Did your light respond? If so, tap It worked to name the fixture.");
-                    }));
+    for (int step : new int[] {-1, 1, 0}) {
+      action(
+          row,
+          step == 0 ? "Test On" : step > 0 ? "Brighten" : "Dim",
+          CHIP,
+          () -> {
+            if (radio.testResult != null) return;
+            dialog.getButton(-1).setEnabled(false);
+            withBluetooth(
+                false,
+                () -> {
+                  if (!dialog.isShowing()) return;
+                  dialog.getButton(-3).setEnabled(false);
+                  feedback.setText("Waiting for Android to send the test…");
+                  radio.test(
+                      k,
+                      step,
+                      error -> {
+                        if (!dialog.isShowing()) return;
+                        dialog.getButton(-3).setEnabled(true);
+                        dialog.getButton(-1).setEnabled(error == null);
+                        feedback.setText(
+                            error != null
+                                ? error
+                                : "Phone sent the test. Only tap It worked if the lamp responded. "
+                                    + (more
+                                        ? "No change? Try Next format."
+                                        : "No change? Keep using your original remote."));
+                      });
+                });
+          });
+    }
     dialog
         .getButton(-1)
         .setOnClickListener(

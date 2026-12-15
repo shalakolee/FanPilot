@@ -1,6 +1,8 @@
 # FanPilot
 
-Install the highest numbered FanPilot APK from [the private phone release](https://github.com/shalakolee/FanPilot/tree/main/downloads) on Android 12 or newer. Keep FanLamp Pro installed until each fixture works. Allow Nearby devices and enable Bluetooth. Retry your first action after granting permission.
+**Security notice** — A user reported “Harmful app blocked” for build 4. The cause remains unresolved. Build 5 addresses remote testing only. Keep Play Protect enabled and do not proceed past a security block.
+
+[Private phone builds](https://github.com/shalakolee/FanPilot/tree/main/downloads) require Android 12 or newer. Keep FanLamp Pro installed until each fixture works. Allow Nearby devices and enable Bluetooth. Retry your first action after granting permission.
 
 ![Setup and sample group controls](preview.png)
 
@@ -18,7 +20,7 @@ If you have build 1, install the latest build over it once and configure updates
 
 1. Tap **Learn from remote** on the first screen or open **Settings → Add fixture → Learn from remote**. Allow Nearby devices.
 2. Leave your fixture powered on. Hold its working Bluetooth remote near your phone and press brightness up, release, then press brightness down within 30 seconds. Two different light buttons can also work. Repeated copies of one button are ignored.
-3. Once FanPilot offers a test, turn the light off with the remote. Tap **Test light**. If your light responds, tap **It worked**, name it and save. If several compatible formats were detected, you can try the next one.
+3. Set the light to half brightness using the remote. Tap **Dim** or **Brighten**. For **Test On**, switch the light off first. The phone reports whether Android started the broadcast. Only tap **It worked** if you see the fixture respond, then name it and save. If nothing happens, tap **Next format** and test again.
 4. Repeat for each independent remote or channel. Fixtures sharing a remote address may respond together.
 
 This uses the existing Bluetooth controller identity. FanPilot listens only during setup, stores the profile locally and never sends a pairing command through a learned remote profile. Only use your own remotes. Some remotes toggle power, and some fixtures may accept only a subset of commands. Infrared, non-Bluetooth radio, and unsupported Bluetooth protocols require another setup method. Support was tested with reference packets, and physical compatibility depends on your hardware.

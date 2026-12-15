@@ -153,4 +153,71 @@ public class GroupTest {
     mixed.accept(new byte[] {27, 22, 1});
     assertTrue(mixed.confirmed.isEmpty());
   }
+
+  @Test
+  public void brightnessMatchesHandsetAndPreservesAddress() throws Exception {
+    String key = "R:3-02227574-00-100056";
+    assertEquals(
+        Arrays.asList("R:3-02227574-00-208000", "R:2-02227574-00-108000", key),
+        Remote.testProfiles(Collections.singleton(key)));
+    assertArrayEquals(
+        bytes("F00810006491725233F142825BF446D95051C39BCF6443B7A9A6"),
+        Remote.testPacket(key, 10, 0xb743, 1));
+    assertArrayEquals(
+        bytes("F008100051CC024C52E6A188425881107844C4B1F2A0B569EDB5"),
+        Remote.testPacket(key, 12, 0x69b5, -1));
+    String old = "R:1-00014057-00-000056";
+    assertArrayEquals(
+        bytes("5655188752B65F2B5E00FC31515C509A08240AABD4E735AC43D3F46057"),
+        Remote.testPacket(old, 9, 0x1a68, 1));
+    assertArrayEquals(
+        bytes("5655188752B65F2B5E00FC31515C509A08240A0BE8C715F06365AF6057"),
+        Remote.testPacket(old, 12, 0x206c, -1));
+    assertArrayEquals(
+        bytes("F0FFB65F2B5E00FC3151782B990824CA7BFC71A3F45568CFA919"),
+        Remote.testPacket("R:1-00008089-00-FFF001", 1, 2, -1));
+    for (String input : Arrays.asList(key, old)) {
+      for (String profile : Remote.testProfiles(Collections.singleton(input))) {
+        assertThrows(
+            IllegalArgumentException.class, () -> Protocol.packet(profile, 1, 1, 40, 0, 0, 0));
+        if (Remote.appFormat(profile)) {
+          byte[] data = Remote.testPacket(profile, 1, 23, -1);
+          assertEquals(profile.substring(2), Protocol.decode(data));
+          assertEquals(40, data[profile.startsWith("R:1") ? 17 : 16]);
+        }
+      }
+    }
+  }
+
+  @Test
+  public void testNeedsBluetoothCompletion() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    Radio radio =
+        new Radio(a) {
+          boolean ready(boolean scan) {
+            return true;
+          }
+
+          void start(
+              android.bluetooth.le.AdvertiseSettings settings,
+              android.bluetooth.le.AdvertiseData data,
+              android.bluetooth.le.AdvertiseCallback cb) {}
+        };
+    String key = "R:3-02227574-00-100056";
+    List<String> results = new ArrayList<>();
+    radio.test(key, 1, results::add);
+    assertTrue(results.isEmpty());
+    radio.current.onStartFailure(1);
+    assertNotNull(results.get(0));
+    radio.test(key, -1, results::add);
+    radio.current.onStartSuccess(null);
+    assertEquals(1, results.size());
+    Shadows.shadowOf(android.os.Looper.getMainLooper())
+        .idleFor(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+    assertEquals(2, results.size());
+    assertNull(results.get(1));
+    radio.test(key, 1, results::add);
+    radio.stop();
+    assertNotNull(results.get(2));
+  }
 }

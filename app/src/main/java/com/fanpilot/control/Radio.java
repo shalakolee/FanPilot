@@ -107,6 +107,43 @@ class Radio {
     return data.build();
   }
 
+  // Only one test packet can be in flight. Report the result of Android's
+  // advertising callback, independently of the user's check of the lamp.
+  java.util.function.Consumer<String> testResult;
+
+  void test(String key, int direction, java.util.function.Consumer<String> result) {
+    if (current != null || !queue.isEmpty() || testResult != null) {
+      result.accept("Wait for the current broadcast to finish.");
+      return;
+    }
+    try {
+      if (!ready(false)) {
+        result.accept("Check Bluetooth and Nearby devices permission.");
+        return;
+      }
+      byte[] b = Remote.testPacket(key, ++tx, rng.nextInt(65526), direction);
+      testResult = result;
+      queue.add(b);
+      next();
+    } catch (Exception e) {
+      testResult = null;
+      result.accept("Could not prepare the Bluetooth test.");
+    }
+  }
+
+  static String failure(int code) {
+    switch (code) {
+      case AdvertiseCallback.ADVERTISE_FAILED_DATA_TOO_LARGE:
+        return "This signal is too large for this phone. Try the next format.";
+      case AdvertiseCallback.ADVERTISE_FAILED_FEATURE_UNSUPPORTED:
+        return "Bluetooth advertising is unsupported on this phone.";
+      case AdvertiseCallback.ADVERTISE_FAILED_TOO_MANY_ADVERTISERS:
+        return "Bluetooth is busy. Wait and retry.";
+      default:
+        return "Android rejected the broadcast (" + code + ").";
+    }
+  }
+
   void next() {
     if (current != null || queue.isEmpty()) return;
     byte[] b = queue.remove();
@@ -127,13 +164,12 @@ class Radio {
                 queue.isEmpty()
                     ? "Broadcast sent  ·  No live feedback"
                     : "Sending  ·  " + queue.size() + " commands left");
-            h.postDelayed(() -> finish(this), 420);
+            h.postDelayed(() -> finish(this, null), 420);
           }
 
           public void onStartFailure(int code) {
             if (this == current) {
-              app.note("Broadcast failed (" + code + ")");
-              finish(this);
+              finish(this, failure(code));
             }
           }
         };
@@ -141,26 +177,32 @@ class Radio {
     h.postDelayed(
         () -> {
           if (current == pending) {
-            app.note("Bluetooth timed out");
-            finish(pending);
+            finish(pending, "Android did not start the broadcast in time.");
           }
         },
         2500);
     try {
-      advertiser.startAdvertising(s, data, current);
+      start(s, data, current);
     } catch (Exception e) {
-      app.note("Check Bluetooth permissions");
-      finish(pending);
+      finish(pending, "Check Bluetooth permissions and retry.");
     }
   }
 
-  void finish(AdvertiseCallback cb) {
+  void start(AdvertiseSettings settings, AdvertiseData data, AdvertiseCallback callback) {
+    advertiser.startAdvertising(settings, data, callback);
+  }
+
+  void finish(AdvertiseCallback cb, String error) {
     if (cb != current) return;
     try {
       advertiser.stopAdvertising(cb);
     } catch (Exception ignored) {
     }
     current = null;
+    java.util.function.Consumer<String> result = testResult;
+    testResult = null;
+    if (result != null) result.accept(error);
+    else if (error != null) app.note(error);
     if (queue.isEmpty() && pairDone != null) {
       Runnable done = pairDone;
       clearPairing();
@@ -188,11 +230,11 @@ class Radio {
             .setMessage(
                 handset
                     ? "Hold the remote near your phone. Press brightness up, release, then press"
-                          + " brightness down. You can also use two different light buttons."
-                          + " Listening for 30 seconds…"
+                        + " brightness down. You can also use two different light buttons."
+                        + " Listening for 30 seconds…"
                     : "On another phone, use FanLamp Pro to turn on each light. FanPilot will"
-                          + " identify the commands automatically for 30 seconds. Idle lamps don’t"
-                          + " broadcast.")
+                        + " identify the commands automatically for 30 seconds. Idle lamps don’t"
+                        + " broadcast.")
             .setPositiveButton(handset ? null : "Finish", (d, w) -> finishScan())
             .setNegativeButton("Cancel", (d, w) -> stopScan())
             .setOnCancelListener(d -> stopScan())
@@ -211,7 +253,7 @@ class Radio {
                       () -> {
                         if (scan == this) {
                           stopScan();
-                          app.remoteTest(new ArrayList<>(remote.confirmed), 0);
+                          app.remoteTest(Remote.testProfiles(remote.confirmed), 0);
                         }
                       },
                       1100);
@@ -254,7 +296,7 @@ class Radio {
             return;
           }
           stopScan();
-          if (!remote.confirmed.isEmpty()) app.remoteTest(new ArrayList<>(remote.confirmed), 0);
+          if (!remote.confirmed.isEmpty()) app.remoteTest(Remote.testProfiles(remote.confirmed), 0);
           else
             app.confirm(
                 remote.first.isEmpty() ? "No compatible remote heard" : "Only one button detected",
@@ -304,7 +346,7 @@ class Radio {
     stopScan();
     clearPairing();
     queue.clear();
-    if (current != null) finish(current);
+    if (current != null) finish(current, "Test interrupted. Keep FanPilot open and retry.");
     h.removeCallbacksAndMessages(null);
   }
 }

@@ -74,6 +74,37 @@ final class Remote {
         (b[10] & 255) << 24 | (b[17] & 255) << 16 | (b[13] & 255) << 8 | (b[14] & 255));
   }
 
+  // A controller ID can be accepted in either the app or the handheld frame.
+  // Never send both on a single tap. Some receivers interpret power as a toggle.
+  static List<String> testProfiles(Collection<String> remotes) {
+    Set<String> keys = new LinkedHashSet<>();
+    for (String k : remotes) {
+      String address = k.substring(4, 16);
+      int v = k.charAt(2) - '0';
+      if (v == 1) keys.add("R:1-" + address + "000000");
+      else {
+        keys.add("R:" + v + "-" + address + (v == 3 ? "208000" : "108000"));
+        keys.add("R:" + (v == 3 ? "2-" : "3-") + address + (v == 3 ? "108000" : "208000"));
+      }
+      keys.add(k);
+    }
+    return new ArrayList<>(keys);
+  }
+
+  static boolean appFormat(String key) {
+    return key.endsWith("-000000") || key.endsWith("-208000") || key.endsWith("-108000");
+  }
+
+  static byte[] testPacket(String key, int tx, int seed, int direction) throws Exception {
+    if (!learned(key) || direction < -1 || direction > 1) throw new IllegalArgumentException();
+    if (direction == 0) return packet(key, tx, seed, 16, 0, 0, 0);
+    int step = direction > 0 ? 0x14 : 0x28;
+    if (key.endsWith("-FFF000") || key.endsWith("-FFF001")) {
+      return packet(key, tx, seed, direction > 0 ? 4 : 5, 0, 0, 0);
+    }
+    return packet(key, tx, seed, 33, step, 0, 0);
+  }
+
   static byte[] packet(String key, int tx, int seed, int cmd, int a, int x, int y)
       throws Exception {
     if (cmd == 40 || cmd == 0x45)
@@ -84,11 +115,22 @@ final class Remote {
     int prefix = Integer.parseInt(profile.substring(14), 16);
     Protocol.whiten(b, false);
     ByteBuffer buf = ByteBuffer.wrap(b);
+    if (cmd == 33) b[17] = (byte) a;
+    if (prefix == 0) {
+      buf.putShort(22, (short) Protocol.crc(b, 10, 12, seed ^ 65535));
+      buf.putShort(24, (short) Protocol.crc(b, 10, 14, 0xa5be));
+      Protocol.whiten(b, true);
+      return b;
+    }
     if (prefix == SHORT || prefix == ZERO) {
       b[0] = -16;
       b[1] = -1;
       if (cmd == 49) b[14] = 0;
       Arrays.fill(b, 15, 26, (byte) 0);
+      if (cmd == 4 || cmd == 5) {
+        b[15] = (byte) 128;
+        b[16] = 2;
+      }
       if (prefix == SHORT) {
         b[18] = 2;
         b[22] = 1;
