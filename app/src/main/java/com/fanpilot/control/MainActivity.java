@@ -120,6 +120,7 @@ public class MainActivity extends Activity {
   }
 
   public void onStop() {
+    visibleCode = null;
     isStarted = false;
     if (feedback != null) feedback.cancel();
     if (HomeState.listener == refreshHome) HomeState.listener = null;
@@ -158,6 +159,7 @@ public class MainActivity extends Activity {
     String k = selected;
     boolean empty = k == null;
     if (!empty) prefs.edit().putString("room", k).apply();
+    linkLabel = null;
     estimate = null;
     countdown = null;
     if (empty) editingGroup = null;
@@ -490,7 +492,20 @@ public class MainActivity extends Activity {
   }
 
   void mark(String key, Boolean value) {
-    for (String id : targets(key)) updateLight(id, value);
+    for (String id : targets(key)) {
+      updateLight(id, value);
+      long now = System.currentTimeMillis();
+      SharedPreferences.Editor e =
+          prefs
+              .edit()
+              .putString(id + "origin", "Corrected")
+              .putLong(id + "changed", now)
+              .remove(id + "scene");
+      PhoneSync.stamp(e, id, now, 0);
+      e.apply();
+      PhoneSync.freeze(prefs, id, 0);
+    }
+    HomeState.publish(false);
     correcting = false;
     render();
   }
@@ -923,8 +938,10 @@ public class MainActivity extends Activity {
     for (String h : heardKeys)
       if (Remote.guided(Collections.singleton(h), reference, Remote.style(key)).contains(key))
         matched.add(h);
-    if (!matched.isEmpty() && reference != null)
+    if (!matched.isEmpty() && reference != null) {
+      matched.addAll(prefs.getStringSet(reference + "handsets", Collections.emptySet()));
       prefs.edit().putStringSet(reference + "handsets", matched).apply();
+    }
 
     prefs.edit().putString("remoteStyle", Remote.style(key)).apply();
     if (reference == null) name(key, false);
@@ -1215,6 +1232,8 @@ public class MainActivity extends Activity {
   final Runnable tick =
       new Runnable() {
         public void run() {
+          radio.state.expire(System.currentTimeMillis());
+          if (linkLabel != null && selected != null) linkLabel.setText(linkStatus(selected));
           if (house && editingGroup == null) render();
           else if (countdown != null && selected != null) countdown.setText(fanDetail(selected));
           root.postDelayed(this, 15000);
@@ -1225,6 +1244,7 @@ public class MainActivity extends Activity {
   public void onStart() {
     isStarted = true;
     super.onStart();
+    radio.state.expire(System.currentTimeMillis());
     HomeState.listener = refreshHome;
     refreshHome.run();
     root.postDelayed(tick, 15000);
@@ -1265,9 +1285,9 @@ public class MainActivity extends Activity {
     }
     confirm(
         "Background sync",
-        "Keep listening for your saved remotes and run routines while FanPilot is closed. This uses"
-            + " Bluetooth and battery. Android may delay or stop the service. Stop it here or from"
-            + " the notification.",
+        "Listen for saved remotes, sync linked phones on Wi-Fi and run routines while FanPilot is"
+            + " closed. This uses Bluetooth and battery. Android may delay or stop the service."
+            + " Stop it here or from the notification.",
         "Enable",
         () ->
             withBluetooth(
@@ -1393,7 +1413,8 @@ public class MainActivity extends Activity {
       if (changed != 0)
         label(
             card,
-            (prefs.getBoolean(id + "heard", false) ? "Remote" : "Phone")
+            prefs.getString(
+                    id + "origin", prefs.getBoolean(id + "heard", false) ? "Remote" : "This phone")
                 + " · "
                 + android.text.format.DateUtils.getRelativeTimeSpanString(
                     changed, System.currentTimeMillis(), 60000),
@@ -1642,6 +1663,7 @@ public class MainActivity extends Activity {
   ScrollView scroll;
 
   void go(int p) {
+    visibleCode = null;
     if (feedback != null) {
       feedback.cancel();
       feedback = null;
@@ -1787,11 +1809,28 @@ public class MainActivity extends Activity {
     if (k != null) {
       LinearLayout bg = panel();
       section(bg, "Remote sync");
-      hint(bg, "Follow remote presses and run schedules in the background.");
+      hint(bg, "Follow saved remotes, sync linked phones and run schedules.");
       action(bg, syncTitle(), SyncService.active == null ? CHIP : MINT, this::sync);
       if (!group(k)) {
+        phoneCard(k);
         LinearLayout pair = panel();
+        int count = prefs.getStringSet(k + "handsets", Collections.emptySet()).size();
         section(pair, "Remote for " + title(k));
+        if (count > 0) {
+          hint(pair, count + " saved remote signals");
+          small(
+              pair,
+              "Clear extra remotes",
+              () ->
+                  confirm(
+                      "Clear extra remotes?",
+                      "Keep the original fixture controls. Remove all additional remote links.",
+                      "Clear",
+                      () -> {
+                        prefs.edit().remove(k + "handsets").apply();
+                        render();
+                      }));
+        }
         action(pair, "Learn with this fixture", CHIP, () -> calibrate(k));
         if (!Remote.learned(k)) action(pair, "Pair at wall switch", CHIP, () -> pair(k));
         action(pair, "Learn a button", CHIP, () -> learnButton(k));
@@ -1814,6 +1853,92 @@ public class MainActivity extends Activity {
     small(update, "Install downloaded update", updater::install);
     if (k != null && !group(k)) small(root, "Remove " + title(k), () -> removeDevice(k));
     status = hint(root, "");
+  }
+
+  TextView linkLabel;
+  String visibleCode;
+
+  String linkStatus(String id) {
+    if (SyncService.active == null || SyncService.active.phones == null)
+      return "Enable background sync on both phones.";
+    long seen = prefs.getLong(id + "peerSeen", 0);
+    if (System.currentTimeMillis() - seen < 45000 && seen > 0) return "Linked phone nearby";
+    if (seen > 0)
+      return "Last contact · "
+          + android.text.format.DateUtils.getRelativeTimeSpanString(
+              seen, System.currentTimeMillis(), 60000);
+    return SyncService.active.phones.status;
+  }
+
+  void phoneCard(String id) {
+    LinearLayout card = panel();
+    section(card, "Phone sync · " + title(id));
+    String code = prefs.getString(id + "link", "");
+    if (code.isEmpty()) {
+      hint(
+          card,
+          "On the same Wi-Fi, enable background sync on both phones. Create a private code here and"
+              + " enter it for the same fixture on the other phone. Only estimates are shared.");
+      action(card, "Create link code", CHIP, () -> linkPhone(id, PhoneSync.create()));
+      EditText field = new EditText(this);
+      field.setSingleLine();
+      field.setTextColor(INK);
+      field.setHintTextColor(MUTED);
+      field.setHint("Code from another phone");
+      field.setInputType(
+          android.text.InputType.TYPE_CLASS_TEXT
+              | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+      card.addView(field, new LinearLayout.LayoutParams(-1, -2));
+      action(
+          card,
+          "Use code",
+          CHIP,
+          () -> {
+            String input = field.getText().toString().trim();
+            if (!PhoneSync.valid(input)) {
+              field.setError("Enter the full 22-character code");
+              return;
+            }
+            for (String other : devices())
+              if (input.equals(prefs.getString(other + "link", ""))) {
+                field.setError("Already used for " + title(other));
+                return;
+              }
+            linkPhone(id, input);
+          });
+    } else {
+      linkLabel = hint(card, linkStatus(id));
+      if (id.equals(visibleCode)) {
+        hint(
+            card,
+            "Keep this code private. Anyone with it on your Wi-Fi can read and change estimates.");
+        TextView secret = label(card, code, 16, GOLD);
+        secret.setTextIsSelectable(true);
+      }
+      action(
+          card,
+          id.equals(visibleCode) ? "Hide code" : "Show link code",
+          CHIP,
+          () -> {
+            visibleCode = id.equals(visibleCode) ? null : id;
+            render();
+          });
+      small(
+          card,
+          "Unlink this phone",
+          () -> {
+            prefs.edit().remove(id + "link").remove(id + "peerSeen").apply();
+            visibleCode = null;
+            render();
+          });
+    }
+  }
+
+  void linkPhone(String id, String code) {
+    prefs.edit().putString(id + "link", code).remove(id + "peerSeen").apply();
+    visibleCode = id;
+    HomeState.publish(false);
+    render();
   }
 
   Boolean powerState(String key) {
@@ -1901,6 +2026,38 @@ public class MainActivity extends Activity {
     action(row, "On", CHIP, () -> mark(k, true));
     action(row, "Off", CHIP, () -> mark(k, false));
     action(row, "Unknown", CHIP, () -> mark(k, null));
+    if (!group(k)) {
+      hint(box, "Correct fan speed");
+      LinearLayout fan = box(box, true);
+      for (int i = 0; i <= maxSpeed(k); i++) {
+        int level = i;
+        TextView t =
+            action(
+                fan,
+                i == 0 ? "Off" : "" + i,
+                CHIP,
+                () -> {
+                  long now = System.currentTimeMillis();
+                  SharedPreferences.Editor e =
+                      prefs
+                          .edit()
+                          .putInt(k + "speed", level)
+                          .remove(k + "mode")
+                          .remove(k + "scene")
+                          .remove(k + "ramp")
+                          .putString(k + "origin", "Corrected")
+                          .putLong(k + "changed", now);
+                  PhoneSync.stamp(e, k, now, 3);
+                  e.apply();
+                  PhoneSync.freeze(prefs, k, 3);
+                  HomeState.publish(false);
+                  correcting = false;
+                  render();
+                });
+        t.setPadding(0, 0, 0, 0);
+        t.setMinWidth(0);
+      }
+    }
     small(
         box,
         "Send light off only",

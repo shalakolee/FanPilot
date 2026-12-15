@@ -606,4 +606,97 @@ public class GroupTest {
     assertEquals(1, c.common().size());
     assertEquals(3, c.runs.size());
   }
+
+  @Test
+  public void linkedPhonesMergeIndependentlyAndRejectOldUpdates() throws Exception {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    String x = "desk", y = "studio";
+    a.names.edit().putString(x, "Desk").putString(y, "Studio").apply();
+    HomeState h = a.radio.state;
+    h.apply(x, 35, 0, 0, 0, true);
+    h.apply(y, 49, 32, 5, 0, false);
+    long now = System.currentTimeMillis();
+    byte[] one = PhoneSync.snapshot(a.prefs, x, 1, now),
+        two = PhoneSync.snapshot(a.prefs, y, 2, now);
+    assertFalse(PhoneSync.merge(a.prefs, y, one, 1, now));
+    assertFalse(PhoneSync.merge(a.prefs, y, one, 2, now + 61000));
+    assertTrue(PhoneSync.merge(a.prefs, y, one, 2, now));
+    assertTrue(PhoneSync.merge(a.prefs, x, two, 1, now));
+    assertEquals(5, a.prefs.getInt(x + "speed", 0));
+    assertEquals(5, a.prefs.getInt(y + "speed", 0));
+    assertTrue(a.prefs.getBoolean(y + "estimate", false));
+    assertEquals(10, a.prefs.getInt(y + "Brightness", 0));
+    assertFalse(PhoneSync.merge(a.prefs, y, one, 2, now));
+    a.prefs.edit().putLong(y + "stamp0", now + 50).putBoolean(y + "estimate", false).apply();
+    assertFalse(PhoneSync.merge(a.prefs, y, one, 2, now + 60));
+    assertFalse(a.prefs.getBoolean(y + "estimate", true));
+  }
+
+  @Test
+  public void encryptedEstimatesRoundTripOverUdp() throws Exception {
+    String code = PhoneSync.create();
+    assertTrue(PhoneSync.valid(code));
+    assertFalse(PhoneSync.valid("test"));
+    byte[] data = new byte[61];
+    data[6] = 71;
+    byte[] wire = PhoneSync.crypt(code, data, true);
+    assertEquals(89, wire.length);
+    java.net.InetAddress host = java.net.InetAddress.getLoopbackAddress();
+    try (java.net.DatagramSocket rx = new java.net.DatagramSocket(0, host);
+        java.net.DatagramSocket tx = new java.net.DatagramSocket(0, host)) {
+      rx.setSoTimeout(2500);
+      tx.send(new java.net.DatagramPacket(wire, wire.length, host, rx.getLocalPort()));
+      java.net.DatagramPacket packet = new java.net.DatagramPacket(new byte[89], 89);
+      rx.receive(packet);
+      assertArrayEquals(data, PhoneSync.crypt(code, packet.getData(), false));
+    }
+    try {
+      PhoneSync.crypt(PhoneSync.create(), wire, false);
+      fail();
+    } catch (java.security.GeneralSecurityException expected) {
+    }
+    wire[42] ^= 1;
+    try {
+      PhoneSync.crypt(code, wire, false);
+      fail();
+    } catch (java.security.GeneralSecurityException expected) {
+    }
+  }
+
+  @Test
+  public void timerRespectsNewerCorrections() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    String id = "desk";
+    a.saveFixture(id, "Desk");
+    HomeState h = a.radio.state;
+    h.apply(id, 49, 32, 3, 0, false);
+    long end = System.currentTimeMillis() + 500;
+    a.prefs
+        .edit()
+        .putLong(id + "deadline", end)
+        .putLong(id + "stamp0", end + 1)
+        .putBoolean(id + "estimate", true)
+        .apply();
+    assertFalse(h.expire(end - 1));
+    assertTrue(h.expire(end));
+    assertFalse(a.prefs.contains(id + "speed"));
+    assertTrue(a.prefs.getBoolean(id + "estimate", false));
+    assertFalse(h.expire(end + 2));
+  }
+
+  @Test
+  public void linkUiAndRemoteRetention() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    String id = "3-02227574-00-208000", src = "R:3-02227574-00-100056";
+    a.saveFixture(id, "Desk");
+    a.prefs.edit().putStringSet(id + "handsets", Collections.singleton("prior")).apply();
+    a.heardKeys = Collections.singleton(src);
+    a.confirmRemote(src, id);
+    assertEquals(2, a.prefs.getStringSet(id + "handsets", Collections.emptySet()).size());
+    a.go(MainActivity.SETTINGS);
+    find(a.root, "Create link code").performClick();
+    assertTrue(PhoneSync.valid(a.prefs.getString(id + "link", "")));
+    find(a.root, "Unlink this phone").performClick();
+    assertFalse(a.prefs.contains(id + "link"));
+  }
 }

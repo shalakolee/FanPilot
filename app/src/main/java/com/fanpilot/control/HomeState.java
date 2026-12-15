@@ -36,7 +36,9 @@ final class HomeState {
       boolean toggle = cmd == 9 || ((cmd == 16 || cmd == 17) && !shortFrame);
       String repeat = id + "/" + (toggle ? 9 : button);
       if (repeats.size() > 256) repeats.clear();
-      Long last = repeats.put(repeat, now);
+      Long last = repeats.get(repeat);
+      if (last != null && now <= last) continue;
+      repeats.put(repeat, now);
       if (last != null && now - last < (toggle ? 650 : 240)) continue;
       if (toggle) cmd = 9;
       if (old && cmd != 33) {
@@ -54,15 +56,21 @@ final class HomeState {
     if (!names.contains(id)) return;
     SharedPreferences.Editor e = prefs.edit();
     String p = id + "estimate", speed = id + "speed", mode = id + "mode";
+    long now = System.currentTimeMillis();
+    int[] fields = {};
     switch (cmd) {
       case 9:
-        if (prefs.contains(p)) e.putBoolean(p, !prefs.getBoolean(p, false));
+        if (!prefs.contains(p)) return;
+        e.putBoolean(p, !prefs.getBoolean(p, false));
+        fields = new int[] {0};
         break;
       case 16:
       case 17:
         e.putBoolean(p, cmd == 16);
+        fields = new int[] {0};
         break;
       case 111:
+        fields = new int[] {0, 3};
         e.putBoolean(p, false)
             .putInt(speed, 0)
             .remove(mode)
@@ -71,26 +79,34 @@ final class HomeState {
             .remove(id + "phoneTimer");
         break;
       case 35:
+        fields = new int[] {0, 1, 2};
         e.putBoolean(p, true).putInt(id + "Brightness", 10).putInt(id + "Warmth", 50);
         break;
       case 49:
-        if (x == 0) e.remove(id + "ramp");
-        if (x <= prefs.getInt(id + "max", 6)) e.putInt(speed, x).remove(mode);
+        if (x < 0 || x > prefs.getInt(id + "max", 6)) return;
+        fields = new int[] {3};
+        if (x == 0 || heard) e.remove(id + "ramp");
+        e.putInt(speed, x).remove(mode);
         break;
       case 51:
+        if (a > 2) return;
+        fields = new int[] {3};
         e.remove(id + "ramp");
         if (a == 0) e.remove(mode);
         else if (a <= 2) e.putString(mode, a == 1 ? "Sleep" : "Breeze").remove(speed);
         break;
       case 21:
+        fields = new int[] {4};
         e.putBoolean(id + "reverse", a != 0);
         break;
       case 71:
-        if (prefs.contains(id + "reverse"))
-          e.putBoolean(id + "reverse", !prefs.getBoolean(id + "reverse", false));
+        if (!prefs.contains(id + "reverse")) return;
+        fields = new int[] {4};
+        e.putBoolean(id + "reverse", !prefs.getBoolean(id + "reverse", false));
         break;
       case 65:
         int minutes = a + 256 * x;
+        if (minutes > 1440) return;
         if (minutes == 0) e.remove(id + "deadline");
         else e.putLong(id + "deadline", System.currentTimeMillis() + 60000L * minutes);
         break;
@@ -100,16 +116,19 @@ final class HomeState {
       case 6:
       case 7:
         if (cmd == 33 && a == 64) {
+          fields = new int[] {2};
           e.putInt(id + "Warmth", x == y ? 50 : x > y ? 0 : 100);
         } else if (cmd == 33 && a == 0) {
-          if (!heard) return;
-          if (x + y > 0)
+          if (x + y == 0) return;
+          fields = new int[] {1, 2};
+          if (heard)
             e.putInt(id + "Brightness", Math.min(100, Math.round((x + y) / 2.55f)))
                 .putInt(id + "Warmth", Math.round(100f * y / (x + y)));
         } else {
           if (cmd == 33 && a != 20 && a != 40 && a != 24 && a != 36) return;
           boolean brightness = cmd == 4 || cmd == 5 || cmd == 33 && (a == 20 || a == 40);
           boolean increase = cmd == 4 || cmd == 6 || cmd == 33 && (a == 20 || a == 24);
+          fields = new int[] {brightness ? 1 : 2};
           String key = id + (brightness ? "Brightness" : "Warmth");
           int value = prefs.getInt(key, brightness ? 85 : 50) + (increase ? 10 : -10);
           e.putInt(key, Math.max(brightness ? 1 : 0, Math.min(100, value)));
@@ -118,9 +137,60 @@ final class HomeState {
       default:
         return;
     }
-    if (heard || cmd == 35 || cmd == 111 || cmd == 51 || cmd == 33 || cmd >= 4 && cmd <= 7)
-      e.remove(id + "scene");
-    e.putLong(id + "changed", System.currentTimeMillis()).putBoolean(id + "heard", heard).apply();
+    if (heard
+        || cmd == 35
+        || cmd == 111
+        || cmd == 51
+        || cmd == 33 && a != 0
+        || cmd >= 4 && cmd <= 7) e.remove(id + "scene");
+    PhoneSync.stamp(e, id, now, fields);
+    e.putString(id + "origin", heard ? "Remote" : "This phone")
+        .putLong(id + "changed", now)
+        .putBoolean(id + "heard", heard)
+        .apply();
+    PhoneSync.freeze(prefs, id, fields);
+    publish(heard);
     refresh();
+  }
+
+  static void publish(boolean remote) {
+    SyncService s = SyncService.active;
+    if (s != null && s.phones != null) {
+      if (remote) s.handler.postDelayed(() -> s.phones.dirty = true, 1200);
+      else s.phones.dirty = true;
+    }
+  }
+
+  // Hardware timers do not acknowledge what actually turned off.
+  boolean expire(long now) {
+    boolean any = false;
+    for (String id : names.getAll().keySet()) {
+      if (id.startsWith("@")) continue;
+      long end = prefs.getLong(id + "deadline", 0);
+      if (end <= 0 || end > now) continue;
+      SharedPreferences.Editor e = prefs.edit().remove(id + "deadline");
+      boolean light = prefs.getLong(id + "stamp0", 0) < end,
+          fan = prefs.getLong(id + "stamp3", 0) < end;
+      if (light) {
+        e.remove(id + "estimate");
+        PhoneSync.stamp(e, id, end, 0);
+      }
+      if (fan) {
+        e.remove(id + "mode").remove(id + "speed").remove(id + "ramp");
+        PhoneSync.stamp(e, id, end, 3);
+      }
+      if (light || fan) e.remove(id + "scene");
+      if (prefs.getLong(id + "changed", 0) < end)
+        e.putLong(id + "changed", end).putString(id + "origin", "Timer elapsed");
+      e.apply();
+      if (light) PhoneSync.freeze(prefs, id, 0);
+      if (fan) PhoneSync.freeze(prefs, id, 3);
+      any = true;
+    }
+    if (any) {
+      publish(false);
+      refresh();
+    }
+    return any;
   }
 }

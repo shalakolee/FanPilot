@@ -42,7 +42,18 @@ Use the bottom tabs to switch between **Remote**, **House**, **Scenes** and **Se
 
 Choose **House → Enable sync**, allow Nearby devices and notifications, and keep Bluetooth on. A connected-device foreground service listens for matching Bluetooth remote commands even after leaving the app. Stop from the notification or the sync button. After a restart, force stop or Android battery restriction, check the sync button and re-enable if necessary. A previously copied fixture may need **Learn with this fixture** once.
 
+With 2.3, learning another remote keeps earlier links. Settings → Clear extra remotes removes the additional links for that fixture. The listener retries after Bluetooth restarts and drops delayed and repeated packets. House shows the last change source and time. Tap the Light label on Remote to correct light power or a single fan speed without transmitting a command. Changing a fan estimate stops its local slowdown ramp. When an on-fixture timer elapses, older light and speed estimates become unknown. A newer command or correction wins.
+
 Estimates persist locally. They reflect phone broadcasts and observed remote presses. This protocol has no live state query or delivery confirmation. A toggle needs a known starting state. Missed presses, other apps, timers and wall switches can leave estimates stale. Hardware support varies.
+
+#### Link two phones on home Wi-Fi
+
+1. Set up the same fixture on both phones and select it individually. The saved names and Bluetooth profiles can differ. Enable background sync on both phones.
+2. Under Settings → Phone sync, choose Create link code on one phone. Enter the 22-character code on the second and tap Use code. Use a different code for each fixture. Keep it private. Anyone with the code on the network can read and change those estimates.
+3. Look for Linked phone nearby on both phones. Allow about 30 seconds. Tap Light and correct its estimate on one phone, then check House on the other. Pre-2.3 values have no timestamps and need a fresh command or correction to sync.
+4. Unlink this phone stops participation for that fixture. To replace a shared secret, unlink all remaining phones and create a new code.
+
+The app exchanges AES-GCM authenticated estimates over local IPv4 Wi-Fi broadcasts (UDP 43982) on changes and approximately every 15 seconds. It shares light power, brightness, warmth, fan speed or mode and direction, each with its own timestamp. Use automatic clock settings. The newest field wins when both phones reconnect. Changes from another phone clear the selected scene and a changed fan speed or mode cancels local slowdown. Receiving estimates does not transmit Bluetooth commands. Room names, controller IDs, photos, schedules, and timers are not sent. Set schedules on one phone to avoid duplicate commands. There is no cloud relay. Guest networks, client isolation, VPNs, background restrictions and Wi-Fi power saving may interrupt delivery. Network state access is used to select Wi-Fi.
 
 **Scenes → Daily routines** on a fixture schedules daily commands by local time, sunrise or sunset. Solar schedules use manually entered home coordinates stored on the phone, shared across rooms. Tap a routine to delete it. Keep background sync running and the phone nearby for routines, phone timers and gradual slowdown. Android may delay or skip these while asleep. Avoid relying on them for time-critical shutoff.
 

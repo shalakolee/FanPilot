@@ -11,6 +11,7 @@ public class SyncService extends Service {
   static SyncService active;
   final Handler handler = new Handler(Looper.getMainLooper());
   Radio radio;
+  PhoneSync phones;
   BluetoothLeScanner scanner;
   ScanCallback scan;
   static java.util.function.BiConsumer<String, Integer> learning;
@@ -19,9 +20,27 @@ public class SyncService extends Service {
     return null;
   }
 
+  final BroadcastReceiver adapterChanges =
+      new BroadcastReceiver() {
+        public void onReceive(Context c, Intent intent) {
+          if (active != SyncService.this) return;
+          int value = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1);
+          if (value == BluetoothAdapter.STATE_OFF || value == BluetoothAdapter.STATE_TURNING_OFF)
+            retry();
+          if (value == BluetoothAdapter.STATE_ON) {
+            handler.removeCallbacks(reconnect);
+            handler.postDelayed(reconnect, 1000);
+          }
+        }
+      };
+
   public void onCreate() {
     super.onCreate();
     radio = new Radio(this);
+    IntentFilter filter = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
+    if (Build.VERSION.SDK_INT >= 33)
+      registerReceiver(adapterChanges, filter, Context.RECEIVER_EXPORTED);
+    else registerReceiver(adapterChanges, filter);
   }
 
   public int onStartCommand(Intent intent, int flags, int startId) {
@@ -43,7 +62,7 @@ public class SyncService extends Service {
         new Notification.Builder(this, "remote")
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setContentTitle("FanPilot · Remote sync")
-            .setContentText("Listening for your remotes and running routines")
+            .setContentText("Listening for remotes, linked phones and routines")
             .setOngoing(true)
             .setContentIntent(home)
             .addAction(new Notification.Action.Builder(null, "Stop", stop).build())
@@ -56,6 +75,8 @@ public class SyncService extends Service {
     }
     if (active != this) {
       active = this;
+      phones = new PhoneSync(this);
+      phones.start();
       radio.state.prefs.edit().remove("lastError").apply();
       connect();
       runTasks();
@@ -89,7 +110,9 @@ public class SyncService extends Service {
                 remote.accept(r.getScanRecord().getBytes());
                 for (Map.Entry<String, Integer> e : remote.first.entrySet()) {
                   if (learning != null) learning.accept(e.getKey(), e.getValue());
-                  radio.observe(e.getKey(), e.getValue(), SystemClock.elapsedRealtime());
+                  long captured = r.getTimestampNanos() / 1000000L;
+                  if (SystemClock.elapsedRealtime() - captured < 3000)
+                    radio.observe(e.getKey(), e.getValue(), captured);
                 }
               } catch (Exception ignored) {
               }
@@ -128,6 +151,7 @@ public class SyncService extends Service {
       if (scanner != null
           && scan != null
           && !getSystemService(BluetoothManager.class).getAdapter().isEnabled()) retry();
+      radio.state.expire(System.currentTimeMillis());
       Routines.tick(radio, System.currentTimeMillis());
     } catch (Exception e) {
       radio.notice("Check Bluetooth and routine settings");
@@ -136,7 +160,9 @@ public class SyncService extends Service {
   }
 
   public void onDestroy() {
+    unregisterReceiver(adapterChanges);
     active = null;
+    if (phones != null) phones.shutdown();
     learning = null;
     disconnect();
     handler.removeCallbacksAndMessages(null);
