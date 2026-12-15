@@ -23,7 +23,7 @@ If you have build 1, install the latest build over it once and configure updates
 * Tap the room name to switch targets. Choose **Create group**, enter a name, select fixtures and save. **All devices** appears with two or more fixtures and includes future additions. Edit or delete a saved group in House. A fixture can belong to several groups.
 * Drag the illuminated arc to set brightness. Release to broadcast. Use the warmth slider for the color mix. Tap the switch for light power. Some remotes interpret both as a toggle.
 * Hold **Relax** or **Focus** to save the current brightness and warmth and select a fan speed, stop, or leave it unchanged. Tap a scene to turn on the light and apply it. Each group and each fixture has its own scenes.
-* Choose a local room photo in Settings. The default image is illustrative.
+* Select a room or group and open Settings → Room photo. Take photo opens the system camera. Confirm the shot to see the new background on Remote. Choose photo opens your existing images. Cancel keeps your previous background. Reset photo restores the default. FanPilot keeps a resized camera copy in private app storage and removes it when replaced or reset. The camera app may keep its own copy.
 * A group uses six speed steps. A three-speed fan maps steps 1–2, 3–4 and 5–6 to low, medium and high. Each receiver gets its own broadcast. Keep the app open and nearby until the queue finishes. Large groups take longer. Group settings show your last selection for that group. Individual actions or external remotes can change the actual state.
 
 ## FanPilot 2.0

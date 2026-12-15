@@ -699,4 +699,72 @@ public class GroupTest {
     find(a.root, "Unlink this phone").performClick();
     assertFalse(a.prefs.contains(id + "link"));
   }
+
+  @Test
+  public void roomCameraRequestAndCancel() throws Exception {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    a.saveFixture("office", "Office");
+    a.prefs.edit().putString("officephoto", "content://previous").apply();
+    a.go(MainActivity.SETTINGS);
+    assertNotNull(find(a.root, "Choose photo"));
+    find(a.root, "Take photo").performClick();
+    String token = a.prefs.getString("cameraToken", null);
+    assertNotNull(token);
+    android.content.Intent intent = Shadows.shadowOf(a).getNextStartedActivityForResult().intent;
+    assertEquals(android.provider.MediaStore.ACTION_IMAGE_CAPTURE, intent.getAction());
+    assertEquals(CameraProvider.uri(token), intent.getClipData().getItemAt(0).getUri());
+    assertEquals(
+        CameraProvider.uri(token),
+        intent.getExtras().get(android.provider.MediaStore.EXTRA_OUTPUT));
+    assertEquals(CameraProvider.GRANTS, intent.getFlags() & CameraProvider.GRANTS);
+    assertTrue(CameraProvider.temp(a, token).exists());
+    a.onActivityResult(CameraProvider.REQUEST, android.app.Activity.RESULT_CANCELED, null);
+    assertEquals("content://previous", a.prefs.getString("officephoto", null));
+    assertFalse(CameraProvider.temp(a, token).exists());
+    assertFalse(a.prefs.contains("cameraToken"));
+  }
+
+  @Test
+  @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  public void capturePersistsAndResets() throws Exception {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    a.saveFixture("office", "Office");
+    a.go(MainActivity.SETTINGS);
+    a.takePhoto("office");
+    String token = a.prefs.getString("cameraToken", null);
+    java.io.File output = CameraProvider.temp(a, token);
+    android.graphics.Bitmap b =
+        android.graphics.Bitmap.createBitmap(2000, 1000, android.graphics.Bitmap.Config.ARGB_8888);
+    try (java.io.FileOutputStream out = new java.io.FileOutputStream(output)) {
+      assertTrue(b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, out));
+    }
+    a.onActivityResult(CameraProvider.REQUEST, android.app.Activity.RESULT_OK, null);
+    for (int i = 0; i < 200 && a.cachedPhoto == null; i++) {
+      Thread.sleep(20);
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+    }
+    java.io.File saved = CameraProvider.saved(a, token);
+    assertNotNull(a.cachedPhoto);
+    assertEquals(
+        android.net.Uri.fromFile(saved).toString(), a.prefs.getString("officephoto", null));
+    assertEquals(MainActivity.REMOTE, a.page);
+    assertFalse(output.exists());
+    assertTrue(android.graphics.BitmapFactory.decodeFile(saved.getPath()).getWidth() <= 1600);
+    a.go(MainActivity.SETTINGS);
+    find(a.root, "Reset photo").performClick();
+    assertFalse(saved.exists());
+    assertFalse(a.prefs.contains("officephoto"));
+  }
+
+  @Test
+  public void groupHasBothPhotoOptions() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    a.saveFixture("desk", "Desk");
+    a.saveFixture("room", "Room");
+    a.selected = MainActivity.ALL;
+    a.go(MainActivity.SETTINGS);
+    assertTrue(a.group(a.selected));
+    assertNotNull(find(a.root, "Take photo"));
+    assertNotNull(find(a.root, "Choose photo"));
+  }
 }

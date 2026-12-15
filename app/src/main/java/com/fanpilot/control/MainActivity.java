@@ -559,7 +559,11 @@ public class MainActivity extends Activity {
               try {
                 Bitmap b =
                     ImageDecoder.decodeBitmap(
-                        ImageDecoder.createSource(getContentResolver(), android.net.Uri.parse(uri)),
+                        uri.startsWith("file:///")
+                            ? ImageDecoder.createSource(
+                                new File(android.net.Uri.parse(uri).getPath()))
+                            : ImageDecoder.createSource(
+                                getContentResolver(), android.net.Uri.parse(uri)),
                         (decoder, info, src) -> {
                           int w = info.getSize().getWidth(), h = info.getSize().getHeight();
                           decoder.setTargetSampleSize(Math.max(1, Math.max(w, h) / 1024));
@@ -578,7 +582,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(
                     () -> {
                       if (uri.equals(prefs.getString(k + "photo", null))) {
-                        prefs.edit().remove(k + "photo").apply();
+                        replacePhoto(k, null);
                         note("Photo unavailable. Choose a local image.");
                       }
                     });
@@ -846,6 +850,7 @@ public class MainActivity extends Activity {
   }
 
   void forget(String key) {
+    replacePhoto(key, null);
     lights.remove(key);
     names.edit().remove(key).apply();
     SharedPreferences.Editor e = prefs.edit();
@@ -858,6 +863,7 @@ public class MainActivity extends Activity {
           if (members.remove(key)) {
             e.putStringSet(g + "members", members);
             if (members.isEmpty()) {
+              replacePhoto(g, null);
               names.edit().remove(g).apply();
               for (String f : prefs.getAll().keySet()) if (f.startsWith(g)) e.remove(f);
             }
@@ -1054,14 +1060,20 @@ public class MainActivity extends Activity {
 
   protected void onActivityResult(int req, int code, Intent data) {
     super.onActivityResult(req, code, data);
-    if (req == 8 && code == RESULT_OK && data != null && data.getData() != null) {
+    if (req == CameraProvider.REQUEST) {
+      cameraResult(code);
+      return;
+    }
+    if (req == 8) {
       String key = prefs.getString("photoTarget", null);
+      prefs.edit().remove("photoTarget").apply();
+      if (code != RESULT_OK || data == null || data.getData() == null) return;
       if (key == null || !rooms().contains(key)) return;
       try {
         getContentResolver()
             .takePersistableUriPermission(data.getData(), Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        prefs.edit().putString(key + "photo", data.getData().toString()).apply();
-        render();
+        replacePhoto(key, data.getData().toString());
+        if (key.equals(selected)) go(REMOTE);
       } catch (SecurityException e) {
         note("Please choose a local image");
       }
@@ -1727,6 +1739,93 @@ public class MainActivity extends Activity {
     t.setTextSize(14);
   }
 
+  void takePhoto(String k) {
+    String old = prefs.getString("cameraToken", null);
+    if (old != null) CameraProvider.temp(this, old).delete();
+    String token = UUID.randomUUID().toString();
+    prefs.edit().putString("cameraToken", token).putString("cameraRoom", k).apply();
+    try {
+      if (!CameraProvider.temp(this, token).createNewFile()) throw new IOException();
+      startActivityForResult(CameraProvider.capture(token), CameraProvider.REQUEST);
+    } catch (IOException | RuntimeException e) {
+      cameraResult(RESULT_CANCELED);
+      note("Couldn’t open the camera. Try Choose photo.");
+    }
+  }
+
+  void cameraResult(int code) {
+    String token = prefs.getString("cameraToken", null), k = prefs.getString("cameraRoom", null);
+    if (token == null) return;
+    prefs.edit().remove("cameraToken").remove("cameraRoom").apply();
+    revokeUriPermission(CameraProvider.uri(token), CameraProvider.GRANTS);
+    File capture = CameraProvider.temp(this, token);
+    if (code != RESULT_OK || k == null || !rooms().contains(k)) {
+      capture.delete();
+      return;
+    }
+    String previous = prefs.getString(k + "photo", null);
+    new Thread(
+            () -> {
+              File saved = CameraProvider.saved(this, token);
+              try {
+                saveCapture(capture, saved);
+                runOnUiThread(
+                    () -> {
+                      if (!rooms().contains(k)
+                          || !Objects.equals(previous, prefs.getString(k + "photo", null))
+                          || prefs.contains("cameraToken")) {
+                        saved.delete();
+                        return;
+                      }
+                      replacePhoto(k, android.net.Uri.fromFile(saved).toString());
+                      if (!isDestroyed() && k.equals(selected)) go(REMOTE);
+                      else HomeState.refresh();
+                    });
+              } catch (Exception ex) {
+                saved.delete();
+                runOnUiThread(
+                    () -> note("Couldn’t save the photo. Your previous background is unchanged."));
+              } finally {
+                capture.delete();
+              }
+            },
+            "Room photo")
+        .start();
+  }
+
+  static void saveCapture(File capture, File saved) throws IOException {
+    // ImageDecoder applies camera orientation. Re-encoding omits the original EXIF metadata.
+    Bitmap image =
+        ImageDecoder.decodeBitmap(
+            ImageDecoder.createSource(capture),
+            (decoder, info, src) -> {
+              int edge = Math.max(info.getSize().getWidth(), info.getSize().getHeight());
+              decoder.setTargetSampleSize(Math.max(1, (edge + 1599) / 1600));
+              decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+            });
+    try (FileOutputStream out = new FileOutputStream(saved)) {
+      if (!image.compress(Bitmap.CompressFormat.JPEG, 92, out)) throw new IOException();
+    } finally {
+      image.recycle();
+    }
+  }
+
+  void replacePhoto(String k, String uri) {
+    String old = prefs.getString(k + "photo", null);
+    prefs.edit().putString(k + "photo", uri).apply();
+    if (old == null || old.equals(uri)) return;
+    if (old.equals(cachedUri)) {
+      cachedUri = null;
+      cachedPhoto = null;
+    }
+    android.net.Uri u = android.net.Uri.parse(old);
+    if ("file".equals(u.getScheme()) && u.getPath() != null) {
+      File f = new File(u.getPath());
+      if (getFilesDir().equals(f.getParentFile())
+          && f.getName().matches("room-[a-f0-9-]{36}[.]jpg")) f.delete();
+    }
+  }
+
   void photo(String k) {
     prefs.edit().putString("photoTarget", k).apply();
     startActivityForResult(
@@ -1758,9 +1857,7 @@ public class MainActivity extends Activity {
                 : k.startsWith("A-") || k.startsWith("M:")
                     ? "Automatic format"
                     : "V" + k.charAt(0));
-        LinearLayout line = box(card, true);
-        action(line, "Rename", CHIP, () -> name(k, false));
-        action(line, "Room photo", CHIP, () -> photo(k));
+        action(card, "Rename", CHIP, () -> name(k, false));
         action(
             card,
             "Test device feedback",
@@ -1782,13 +1879,16 @@ public class MainActivity extends Activity {
                 render();
               });
       }
-      if (group(k)) action(card, "Room photo", CHIP, () -> photo(k));
+      section(card, "Room photo");
+      LinearLayout photos = box(card, true);
+      action(photos, "Take photo", GOLD, () -> takePhoto(k));
+      action(photos, "Choose photo", CHIP, () -> photo(k));
       if (prefs.contains(k + "photo"))
         small(
             card,
             "Reset photo",
             () -> {
-              prefs.edit().remove(k + "photo").apply();
+              replacePhoto(k, null);
               render();
             });
       small(
