@@ -767,4 +767,49 @@ public class GroupTest {
     assertNotNull(find(a.root, "Take photo"));
     assertNotNull(find(a.root, "Choose photo"));
   }
+
+  @Test
+  @Config(qualifiers = "w768dp-h880dp-xhdpi")
+  public void unfoldedRemoteAndDashboard() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    a.saveFixture("a", "Bedroom");
+    a.saveFixture("b", "Living room");
+    assertEquals(android.widget.LinearLayout.HORIZONTAL, a.root.getOrientation());
+    assertNotNull(find(a.root.getChildAt(0), "Brightness"));
+    assertNotNull(find(a.root.getChildAt(1), "Reverse"));
+    find(a.root, "Off timer").performClick();
+    assertNotNull(find(a.root, "Cancel timer"));
+    assertNull(find(a.root, "Reverse"));
+    a.go(MainActivity.HOUSE);
+    assertNotSame(
+        find(a.root, "Bedroom").getParent().getParent().getParent(),
+        find(a.root, "Living room").getParent().getParent().getParent());
+    a.go(MainActivity.SETTINGS);
+    assertNotNull(find(a.root, "Take photo"));
+    assertNotNull(find(a.root, "Check for updates"));
+    a.go(MainActivity.SCENES);
+    assertNotNull(find(a.root, "Daily routines"));
+  }
+
+  @Test
+  @Config(qualifiers = "w350dp-h800dp-xhdpi")
+  public void coverLayoutAndRecreation() {
+    org.robolectric.android.controller.ActivityController<MainActivity> controller =
+        Robolectric.buildActivity(MainActivity.class).setup();
+    MainActivity a = controller.get();
+    a.saveFixture("a", "Bedroom");
+    a.saveFixture("b", "Office");
+    assertEquals(android.widget.LinearLayout.VERTICAL, a.root.getOrientation());
+    assertNull(find(a.root, "Reverse"));
+    find(a.root, "Off timer").performClick();
+    controller.recreate();
+    a = controller.get();
+    assertEquals("b", a.selected);
+    assertNotNull(find(a.root, "Cancel timer"));
+    a.go(MainActivity.SETTINGS);
+    controller.recreate();
+    a = controller.get();
+    assertEquals(MainActivity.SETTINGS, a.page);
+    assertNotNull(find(a.root, "Take photo"));
+  }
 }

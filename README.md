@@ -16,6 +16,10 @@ Switch off again before tapping Repeat power-up. Complete three runs without lea
 
 Copy the report before leaving the screen. Include what physically changed. The report omits device addresses and raw broadcasts. Scan data stays in memory during the test. Command tests compare three-second samples after Android reports each broadcast started, excluding packets containing the transmitted payloads. A new source in at least three trials or a stable byte varying with both cycles is a clue. Unrelated devices can match by chance, and Android may miss broadcasts. No scan result is used to update room estimates.
 
+## Adaptive layouts
+
+FanPilot uses the current Android window width. Remote stacks the photo and controls on a phone or cover screen. At 600 dp and above it places the glass dial beside the controls. A tall split layout opens fan modes by default, with Off timer beside it. House, Settings and individual-room Scenes use two columns starting at 640 dp. Single-purpose screens stay centered. Folding or rotating restores the current tab, saved room and open timer or mode controls. This layout follows window size and does not detect a physical hinge.
+
 ## Room controls and groups
 
 If you have build 1, install the latest build over it once and configure updates for this repository. The package and signing identity are unchanged. The old update token is not used. You can revoke it if no other app needs it.

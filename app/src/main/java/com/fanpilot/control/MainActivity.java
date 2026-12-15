@@ -75,8 +75,33 @@ public class MainActivity extends Activity {
     return t;
   }
 
+  // Width is the current app window, including split-screen and cover-display changes.
+  int windowWidth() {
+    int w = getResources().getConfiguration().screenWidthDp;
+    return w > 0 ? dp(w) : getResources().getDisplayMetrics().widthPixels;
+  }
+
+  boolean wide;
+  LinearLayout panelParent;
+
+  LinearLayout columns() {
+    if (!wide) return root;
+    LinearLayout row = box(root, true);
+    row.setGravity(Gravity.TOP);
+    for (int i = 0; i < 2; i++) {
+      LinearLayout col = box(null, false);
+      col.setGravity(Gravity.TOP);
+      LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+      if (i == 0) params.setMarginEnd(dp(8));
+      else params.setMarginStart(dp(8));
+      row.addView(col, params);
+    }
+    panelParent = (LinearLayout) row.getChildAt(0);
+    return (LinearLayout) row.getChildAt(1);
+  }
+
   LinearLayout panel() {
-    LinearLayout l = box(root, false);
+    LinearLayout l = box(panelParent, false);
     l.setPadding(dp(12), dp(12), dp(12), dp(14));
     l.setBackground(fill(PANEL, 26));
     ((LinearLayout.LayoutParams) l.getLayoutParams()).topMargin = dp(14);
@@ -96,6 +121,16 @@ public class MainActivity extends Activity {
     selected = prefs.getString("room", null);
     house = "house".equals(getIntent().getAction());
     page = house ? HOUSE : REMOTE;
+    if (state != null) {
+      page = state.getInt("tab", page);
+      house = page == HOUSE;
+      advanced = state.getBoolean("modes");
+      timers = state.getBoolean("timers");
+      correcting = state.getBoolean("correcting");
+      editingGroup = state.getString("groupEditor");
+      sceneEdit = state.getString("sceneEditor");
+      ruleTime = state.getInt("rule", -3);
+    }
     shell = box(null, false);
     shell.setBackgroundColor(BG);
     scroll = new ScrollView(this);
@@ -117,6 +152,18 @@ public class MainActivity extends Activity {
     setContentView(shell);
     render();
     root.postDelayed(() -> updater.check(false), 1200);
+  }
+
+  @Override
+  protected void onSaveInstanceState(Bundle out) {
+    super.onSaveInstanceState(out);
+    out.putInt("tab", page);
+    out.putBoolean("modes", advanced);
+    out.putBoolean("timers", timers);
+    out.putBoolean("correcting", correcting);
+    out.putString("groupEditor", editingGroup);
+    out.putString("sceneEditor", sceneEdit);
+    out.putInt("rule", ruleTime);
   }
 
   public void onStop() {
@@ -168,6 +215,25 @@ public class MainActivity extends Activity {
       house = false;
     }
     if (house) page = HOUSE;
+    int width = windowWidth();
+    wide = width >= dp(640);
+    boolean split = width >= dp(600) && page == REMOTE && feedback == null;
+    boolean paired =
+        split
+            || wide
+                && feedback == null
+                && discovered == null
+                && editingGroup == null
+                && sceneEdit == null
+                && (page == HOUSE || page == SETTINGS || page == SCENES && !group(k));
+    int gutter = Math.max(0, (width - dp(paired ? 1120 : 600)) / 2);
+    scroll.setPadding(gutter, 0, gutter, 0);
+    int navInset = Math.max(dp(8), (width - dp(780)) / 2);
+    nav.setPadding(navInset, dp(3), navInset, dp(4));
+    scroll.setFillViewport(split);
+    panelParent = root;
+    root.setOrientation(split ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+    root.setGravity(split ? Gravity.CENTER_VERTICAL : Gravity.TOP);
     navigation(empty);
     if (feedback != null) {
       feedback.show();
@@ -186,14 +252,19 @@ public class MainActivity extends Activity {
       dashboard();
       return;
     }
-    int height = getResources().getDisplayMetrics().heightPixels;
+    int height = dp(getResources().getConfiguration().screenHeightDp);
+    int paneWidth = (width - 2 * gutter) / (split ? 2 : 1);
     boolean compact = height < dp(735);
     int h =
         empty
             ? Math.min(dp(340), Math.max(dp(176), height - dp(445)))
             : Math.min(dp(358), Math.max(dp(202), height - dp(493)));
     FrameLayout header = new FrameLayout(this);
-    root.addView(header, -1, h);
+    if (split) {
+      root.setPadding(0, 0, 0, 0);
+      header.setMinimumHeight(dp(266));
+      root.addView(header, new LinearLayout.LayoutParams(0, -1, 1));
+    } else root.addView(header, -1, h);
     ImageView photo = new ImageView(this);
     photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
     photo.setImageResource(res("dusk"));
@@ -228,7 +299,10 @@ public class MainActivity extends Activity {
       link.setOnClickListener(v -> sync());
       int size =
           Math.min(
-              getResources().getDisplayMetrics().widthPixels - dp(124), h - dp(compact ? 94 : 123));
+              Math.max(dp(88), paneWidth - dp(124)),
+              split
+                  ? Math.min(dp(360), Math.max(dp(132), height - dp(212)))
+                  : h - dp(compact ? 94 : 123));
       BrightnessDial dial =
           new BrightnessDial(this, prefs.getInt(k + "Brightness", 85), n -> dial(k, n));
       FrameLayout.LayoutParams pos = new FrameLayout.LayoutParams(size, size, Gravity.CENTER);
@@ -287,7 +361,11 @@ public class MainActivity extends Activity {
           });
     }
     LinearLayout l = box(root, false);
-    l.setPadding(dp(14), dp(9), dp(14), dp(14));
+    if (split) {
+      l.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+      l.setMinimumHeight(dp(266));
+    }
+    l.setPadding(dp(14), dp(split ? 20 : 9), dp(14), dp(split ? 20 : 14));
     GradientDrawable panel =
         new GradientDrawable(
             GradientDrawable.Orientation.TL_BR, new int[] {PANEL, 0xff23101e, 0xff301927});
@@ -389,28 +467,29 @@ public class MainActivity extends Activity {
       t.setMinWidth(0);
       ((LinearLayout.LayoutParams) t.getLayoutParams()).setMargins(0, 0, 0, 0);
     }
+    boolean showModes = split && height >= dp(740);
     LinearLayout pair = box(l, true);
     action(
         pair,
-        advanced ? "Close modes" : "Fan modes",
-        advanced ? MINT : CHIP,
+        advanced && !showModes ? "Close modes" : "Fan modes",
+        (showModes ? !timers : advanced) ? MINT : CHIP,
         () -> {
-          advanced = !advanced;
+          advanced = !showModes && !advanced;
           timers = false;
           render();
           reveal();
         });
     action(
         pair,
-        timers ? "Close timer" : "Off timer",
+        timers && !showModes ? "Close timer" : "Off timer",
         timers ? MINT : CHIP,
         () -> {
-          timers = !timers;
+          timers = showModes || !timers;
           advanced = false;
           render();
           reveal();
         });
-    if (advanced) fanPanel(l, k);
+    if (!timers && (advanced || showModes)) fanPanel(l, k);
     if (timers) timerPanel(l, k);
     if (!group(k)) savedButtons(l, k);
     status = hint(l, "Tap Light to correct its estimate.");
@@ -1404,7 +1483,10 @@ public class MainActivity extends Activity {
             render();
           });
     }
+    LinearLayout right = columns(), left = panelParent;
+    int index = 0;
     for (String id : devices()) {
+      panelParent = index++ % 2 == 0 ? left : right;
       LinearLayout card = panel(), row = box(card, true);
       TextView name = heading(row, title(id), "lamp");
       name.setMaxLines(1);
@@ -1447,6 +1529,7 @@ public class MainActivity extends Activity {
           });
       action(buttons, "Fan + light off", CHIP, () -> extra(id, 111, 0));
     }
+    panelParent = index++ % 2 == 0 ? left : right;
     LinearLayout groups = panel();
     section(groups, "Groups");
     for (String g : rooms())
@@ -1478,6 +1561,7 @@ public class MainActivity extends Activity {
           render();
           scroll.scrollTo(0, 0);
         });
+    panelParent = index % 2 == 0 ? left : right;
     LinearLayout home = panel();
     section(home, "House controls");
     action(home, "Lights off only", CHIP, () -> power(ALL, false));
@@ -1487,7 +1571,15 @@ public class MainActivity extends Activity {
         GOLD,
         () -> {
           go(SETTINGS);
-          scroll.post(() -> scroll.scrollTo(0, addPanel.getTop()));
+          scroll.post(
+              () -> {
+                if (addPanel != null && addPanel.isAttachedToWindow()) {
+                  Rect rect = new Rect();
+                  addPanel.getDrawingRect(rect);
+                  scroll.offsetDescendantRectToMyCoords(addPanel, rect);
+                  scroll.scrollTo(0, rect.top);
+                }
+              });
         });
   }
 
@@ -1839,6 +1931,7 @@ public class MainActivity extends Activity {
 
   void settingsPage(String k) {
     pageTitle("Settings", null);
+    LinearLayout secondary = columns(), primary = panelParent;
     if (k != null) {
       LinearLayout card = panel();
       heading(card, title(k), group(k) ? "home" : "lamp");
@@ -1901,6 +1994,7 @@ public class MainActivity extends Activity {
             render();
           });
     }
+    panelParent = secondary;
     LinearLayout add = panel();
     addPanel = add;
     section(add, "Add a device");
@@ -1913,6 +2007,7 @@ public class MainActivity extends Activity {
       action(bg, syncTitle(), SyncService.active == null ? CHIP : MINT, this::sync);
       if (!group(k)) {
         phoneCard(k);
+        panelParent = primary;
         LinearLayout pair = panel();
         int count = prefs.getStringSet(k + "handsets", Collections.emptySet()).size();
         section(pair, "Remote for " + title(k));
@@ -1945,13 +2040,14 @@ public class MainActivity extends Activity {
                     () -> extra(k, 72, 0)));
       }
     }
+    panelParent = k == null || group(k) ? primary : secondary;
     LinearLayout update = panel();
     section(update, "Updates");
     hint(update, versionLabel());
     action(update, "Check for updates", CHIP, () -> updater.check(true));
     small(update, "Set up automatic checks", updater::configure);
     small(update, "Install downloaded update", updater::install);
-    if (k != null && !group(k)) small(root, "Remove " + title(k), () -> removeDevice(k));
+    if (k != null && !group(k)) small(primary, "Remove " + title(k), () -> removeDevice(k));
     status = hint(root, "");
   }
 
@@ -2215,6 +2311,7 @@ public class MainActivity extends Activity {
 
   void scenePage(String k) {
     pageTitle("Scenes", title(k));
+    LinearLayout routines = sceneEdit == null && !group(k) ? columns() : root;
     LinearLayout card = panel();
     if (sceneEdit != null) {
       section(card, "Save " + sceneEdit.replaceFirst("^#", ""));
@@ -2305,6 +2402,7 @@ public class MainActivity extends Activity {
               .setNegativeButton("Cancel", null)
               .show();
         });
+    panelParent = routines;
     if (!group(k)) Routines.show(this, k);
     else hint(root, "Select a single device in House to schedule routines.");
     status = hint(root, "");
