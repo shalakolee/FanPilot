@@ -26,16 +26,16 @@ public class GroupTest {
     String key = Protocol.automatic(0xd2135c22);
     radio.send(key, 40, 0, 0, 0);
     assertEquals(3, radio.queue.size());
-    for (byte[] bytes : radio.queue) {
-      assertTrue(radio.collect(bytes));
-      assertFalse(radio.collect(bytes));
+    for (Radio.Frame frame : radio.queue) {
+      assertTrue(radio.collect(frame.bytes));
+      assertFalse(radio.collect(frame.bytes));
     }
     List<String> fixtures = Protocol.discovered(radio.detected);
     assertEquals(1, fixtures.size());
     assertEquals(Protocol.formats(key), Protocol.formats(fixtures.get(0)));
     a.saveFixture(fixtures.get(0), "Den");
     radio.detected.clear();
-    for (byte[] bytes : radio.queue) assertFalse(radio.collect(bytes));
+    for (Radio.Frame frame : radio.queue) assertFalse(radio.collect(frame.bytes));
     String another = Protocol.profile(2, 0xd2135c22, 2, 0x108000);
     assertTrue(radio.collect(Protocol.packet(another, 11, 21, 16, 0, 0, 0)));
     assertEquals(Collections.singletonList(another), Protocol.discovered(radio.detected));
@@ -279,5 +279,61 @@ public class GroupTest {
     assertArrayEquals(
         bytes("77F8B65F2B5E00FC31515CFED290BC0AAEFCF799F46FF9F51C9A"),
         Remote.testPacket("R:" + old, 169, 0x005c, Remote.SET_LOW));
+  }
+
+  @Test
+  public void guidedLearningKeepsRoomsSeparate() throws Exception {
+    String ref = "M:3-D2135C22-02-208000:1-00135022-02-000000";
+    String remote = "R:3-02227574-00-100056";
+    List<String> keys = Remote.guided(Collections.singleton(remote), ref, "");
+    assertEquals("R:3-02227574-00-208000", keys.get(0));
+    assertEquals("R:1-00227074-00-000000", keys.get(1));
+    assertEquals(keys.size(), new HashSet<>(keys).size());
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    a.names.edit().putString(ref, "Office").apply();
+    Map<String, ?> before = a.names.getAll();
+    a.confirmRemote(keys.get(0), ref);
+    assertEquals(before, a.names.getAll());
+    String next = "R:3-AABBCCDD-03-100056";
+    assertEquals(
+        "R:3-AABBCCDD-03-208000",
+        Remote.guided(Collections.singleton(next), null, a.prefs.getString("remoteStyle", ""))
+            .get(0));
+    for (String key : keys)
+      assertThrows(IllegalArgumentException.class, () -> Protocol.packet(key, 2, 3, 40, 0, 0, 0));
+  }
+
+  @Test
+  public void legacyHighByteSurvivesTransmission() throws Exception {
+    Remote r = new Remote();
+    String key = "R:1-00AC4057-00-000056";
+    for (int direction : new int[] {1, -1}) {
+      byte[] frame = new byte[31];
+      frame[0] = 30;
+      frame[1] = -1;
+      System.arraycopy(Remote.testPacket(key, 19, 0x2345, direction), 0, frame, 2, 29);
+      r.accept(frame);
+    }
+    assertEquals(Collections.singleton(key), r.confirmed);
+  }
+
+  @Test
+  public void serviceAndPhoneUseDifferentAdvertisingTypes() throws Exception {
+    String k = "S:3-02227574-00-208000";
+    Remote r = new Remote();
+    for (int dir : new int[] {1, -1}) {
+      byte[] b = Remote.testPacket(k, 4, 17, dir);
+      assertEquals(1, Radio.advertisement(b, true).getServiceData().size());
+      assertEquals(13, Radio.advertisement(b, false).getServiceUuids().size());
+      byte[] frame = new byte[28];
+      frame[0] = 27;
+      frame[1] = 22;
+      System.arraycopy(b, 0, frame, 2, 26);
+      r.accept(frame);
+    }
+    assertEquals(Collections.singleton(k), r.confirmed);
+    assertTrue(Remote.guided(r.confirmed, null, "").contains("R:3-02227574-00-208000"));
+    assertEquals("R:1-00227074-00-000000", Remote.guided(r.confirmed, null, "R:1-000000").get(0));
+    assertThrows(IllegalArgumentException.class, () -> Protocol.packet(k, 2, 3, 40, 0, 0, 0));
   }
 }

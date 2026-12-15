@@ -11,7 +11,18 @@ class Radio {
   final MainActivity app;
   final Handler h = new Handler(Looper.getMainLooper());
   final SecureRandom rng = new SecureRandom();
-  final ArrayDeque<byte[]> queue = new ArrayDeque<>();
+
+  static final class Frame {
+    final byte[] bytes;
+    final boolean service;
+
+    Frame(String key, byte[] bytes) {
+      this.bytes = bytes;
+      service = key.startsWith("S:");
+    }
+  }
+
+  final ArrayDeque<Frame> queue = new ArrayDeque<>();
   BluetoothLeAdvertiser advertiser;
   AdvertiseCallback current;
   BluetoothLeScanner scanner;
@@ -77,9 +88,10 @@ class Radio {
         app.note("Wait for pending commands");
         return;
       }
-      List<byte[]> packets = new ArrayList<>();
+      List<Frame> packets = new ArrayList<>();
       for (String format : Protocol.formats(key))
-        packets.add(Protocol.packet(format, ++tx, rng.nextInt(65526), cmd, a, x, y));
+        packets.add(
+            new Frame(format, Protocol.packet(format, ++tx, rng.nextInt(65526), cmd, a, x, y)));
       queue.addAll(packets);
       next();
     } catch (Exception e) {
@@ -89,11 +101,15 @@ class Radio {
 
   // Preserve the handset's advertising data type as well as the packet contents.
   static AdvertiseData advertisement(byte[] b) {
+    return advertisement(b, false);
+  }
+
+  static AdvertiseData advertisement(byte[] b, boolean service) {
     AdvertiseData.Builder data = new AdvertiseData.Builder();
     if (b.length == 29 || (b[0] == -16 && b[1] == -1)) {
       data.addManufacturerData(
           (b[0] & 255) | ((b[1] & 255) << 8), Arrays.copyOfRange(b, 2, b.length));
-    } else if (b[0] == -16 && b[1] == 8 && b[2] == 16 && b[3] == 0) {
+    } else if (service || (b[0] == -16 && b[1] == 8 && b[2] == 16 && b[3] == 0)) {
       data.addServiceData(
           ParcelUuid.fromString("000008f0-0000-1000-8000-00805f9b34fb"),
           Arrays.copyOfRange(b, 2, b.length));
@@ -123,7 +139,7 @@ class Radio {
       }
       byte[] b = Remote.testPacket(key, ++tx, rng.nextInt(65526), direction);
       testResult = result;
-      queue.add(b);
+      queue.add(new Frame(key, b));
       next();
     } catch (Exception e) {
       testResult = null;
@@ -146,15 +162,15 @@ class Radio {
 
   void next() {
     if (current != null || queue.isEmpty()) return;
-    byte[] b = queue.remove();
-    transmit(b, b.length == 26);
+    Frame b = queue.remove();
+    transmit(b, b.bytes.length == 26);
   }
 
   // The reference 26-byte payload has three bytes of Flags before its AD field.
   // Android manages these flags for connectable advertising. A 29-byte handset
   // payload already fills the 31-byte legacy limit and has no flags.
-  void transmit(byte[] b, boolean flags) {
-    AdvertiseData data = advertisement(b);
+  void transmit(Frame b, boolean flags) {
+    AdvertiseData data = advertisement(b.bytes, b.service);
     AdvertiseSettings s =
         new AdvertiseSettings.Builder()
             .setAdvertiseMode(2)
@@ -228,10 +244,10 @@ class Radio {
   final Set<String> detected = new LinkedHashSet<>();
 
   void listen() {
-    listen(false);
+    listen(false, null);
   }
 
-  void listen(boolean handset) {
+  void listen(boolean handset, String reference) {
     if (!ready(true)) return;
     stopScan();
     detected.clear();
@@ -265,7 +281,7 @@ class Radio {
                       () -> {
                         if (scan == this) {
                           stopScan();
-                          app.remoteTest(Remote.testProfiles(remote.confirmed), 0);
+                          app.beginTests(remote.confirmed, reference);
                         }
                       },
                       1100);
@@ -308,7 +324,7 @@ class Radio {
             return;
           }
           stopScan();
-          if (!remote.confirmed.isEmpty()) app.remoteTest(Remote.testProfiles(remote.confirmed), 0);
+          if (!remote.confirmed.isEmpty()) app.beginTests(remote.confirmed, reference);
           else
             app.confirm(
                 remote.first.isEmpty() ? "No compatible remote heard" : "Only one button detected",

@@ -782,12 +782,42 @@ public class MainActivity extends Activity {
   }
 
   void learnRemote() {
-    withBluetooth(true, () -> radio.listen(true));
+    scanRemote(null);
   }
 
-  void remoteTest(List<String> candidates, int index) {
+  void calibrate(String key) {
+    confirm(
+        "Learn with " + title(key),
+        "Use this fixture’s own remote. FanPilot will try its saved phone formats with the remote’s"
+            + " ID. Confirm only if this light responds. Your saved controls stay unchanged.",
+        "Listen",
+        () -> scanRemote(key));
+  }
+
+  void scanRemote(String reference) {
+    withBluetooth(true, () -> radio.listen(true, reference));
+  }
+
+  void beginTests(Set<String> heard, String reference) {
+    remoteTest(Remote.guided(heard, reference, prefs.getString("remoteStyle", "")), 0, reference);
+  }
+
+  void confirmRemote(String key, String reference) {
+    prefs.edit().putString("remoteStyle", Remote.style(key)).apply();
+    if (reference == null) name(key, false);
+    else
+      confirm(
+          "Remote format learned",
+          "Your controls for "
+              + title(reference)
+              + " are unchanged. FanPilot will try this format first for the next remote.",
+          "Add another",
+          this::learnRemote);
+  }
+
+  void remoteTest(List<String> candidates, int index, String reference) {
     String k = candidates.get(index);
-    if (names.contains(k)) {
+    if (reference == null && names.contains(k)) {
       selected = k;
       render();
       note("Already saved as " + title(k));
@@ -800,8 +830,9 @@ public class MainActivity extends Activity {
     TextView feedback =
         label(
             controls,
-            "Use the remote to set the light around half brightness. Tap Set low or Up and watch"
-                + " the light. Try On only with the light off.",
+            (reference == null ? "" : "Testing " + title(reference) + ". ")
+                + "Use the remote to set the light around half brightness. Tap Set low or Up and"
+                + " watch the light. Try On only with the light off.",
             15,
             INK);
     LinearLayout row = box(controls, true);
@@ -812,10 +843,10 @@ public class MainActivity extends Activity {
             .setPositiveButton("It worked", null)
             .setNegativeButton("Cancel", null)
             .setNeutralButton(
-                more ? "Next format" : "Copy from app",
+                more ? "Next format" : "Listen again",
                 (d, w) -> {
-                  if (more) remoteTest(candidates, index + 1);
-                  else findWorking();
+                  if (more) remoteTest(candidates, index + 1, reference);
+                  else scanRemote(reference);
                 })
             .show();
     dialog.getButton(-1).setEnabled(false);
@@ -856,7 +887,7 @@ public class MainActivity extends Activity {
         .setOnClickListener(
             v -> {
               dialog.dismiss();
-              name(k, false);
+              confirmRemote(k, reference);
             });
   }
 
@@ -1123,11 +1154,13 @@ public class MainActivity extends Activity {
                     ? "  ·  Auto"
                     : "  ·  V" + k.charAt(0)),
         new String[] {
+          "Learn with this fixture",
           "Rename",
           "Use " + (9 - max) + " speeds",
           remote ? "Learn another remote" : "Pair this fixture",
           "Remove from phone"
         },
+        () -> calibrate(k),
         () -> name(k, false),
         () -> {
           prefs.edit().putInt(k + "max", 9 - max).apply();

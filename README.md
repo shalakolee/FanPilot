@@ -29,6 +29,10 @@ The matcher reads outgoing legacy and extended Bluetooth advertising commands, i
 
 ## Learn from a handheld remote
 
+If you have a working fixture, select it and choose **Settings → Edit fixture → Learn with this fixture**. Tap **Listen** and use that fixture’s own remote as described below. This test uses the saved formats as hints, with the controller ID and channel from the remote. A confirmed test remembers the format locally for future scans and leaves the working profile untouched. Tap **Add another** to learn a different light. No log, power cycle or new pairing is needed for this test.
+
+Build 7 preserves the high controller byte in long legacy frames and supports a service-data variant of the modern handset format. The phone cannot detect whether a fixture responded. If no test works, cancel and keep your working profile.
+
 1. Tap **Learn from remote** on the first screen or open **Settings → Add fixture → Learn from remote**. Allow Nearby devices.
 2. Leave your fixture powered on. Hold its working Bluetooth remote near your phone and press brightness up, release, then press brightness down within 30 seconds. Two different light buttons can also work. Repeated copies of one button are ignored.
 3. Set the light to half brightness using the remote. Tap **Set low** for a fixed level or use **Down** and **Up**. For **On**, switch the light off first. The phone reports whether Android started the broadcast. Only tap **It worked** if you see the fixture respond, then name it and save. If nothing happens, tap **Next format** and test again.

@@ -9,7 +9,7 @@ final class Remote {
   static final byte[] HEADER = {0x56, 0x55, 0x18, (byte) 0x87, 0x52};
 
   static boolean learned(String key) {
-    return key.startsWith("R:");
+    return key.startsWith("R:") || key.startsWith("S:");
   }
 
   final Map<String, Integer> first = new LinkedHashMap<>();
@@ -25,7 +25,8 @@ final class Remote {
         byte[] b = Arrays.copyOfRange(record, pos + 2, pos + size + 1);
         if (type == 0x16) {
           String key = Protocol.decode(b);
-          if (key != null && (key.endsWith("-100056") || key.endsWith("-100055")))
+          if (key != null
+              && (key.endsWith("-100056") || key.endsWith("-100055") || key.endsWith("-208000")))
             seen(
                 key,
                 (b[13] & 255) << 24 | (b[16] & 255) << 16 | (b[17] & 255) << 8 | (b[18] & 255));
@@ -38,7 +39,7 @@ final class Remote {
   void seen(String key, int button) {
     int command = button >>> 24;
     if (command == 0x28 || command == 0x45) return;
-    String id = "R:" + key;
+    String id = (key.endsWith("-208000") ? "S:" : "R:") + key;
     Integer previous = first.putIfAbsent(id, button);
     if (previous != null && previous != button) confirmed.add(id);
   }
@@ -91,8 +92,48 @@ final class Remote {
     return new ArrayList<>(keys);
   }
 
+  // Keep only the generation and wire prefix as a hint for the next room.
+  static String style(String k) {
+    return k.substring(0, 3) + k.substring(15);
+  }
+
+  static List<String> guided(Collection<String> remotes, String reference, String preferred) {
+    Set<String> options = new LinkedHashSet<>();
+    if (reference != null) {
+      for (String f : Protocol.formats(reference)) {
+        String template = learned(f) ? f.substring(2) : f;
+        for (String k : remotes) {
+          String raw = k.substring(2);
+          if (template.startsWith("1-") && !raw.startsWith("1-")) {
+            int id = Integer.parseUnsignedInt(raw.substring(2, 10), 16);
+            int group = Integer.parseInt(raw.substring(11, 13), 16);
+            options.add("R:" + Protocol.profile(1, id & 0xfff0ff, group & 15, 0));
+          } else if (template.startsWith("1-") == raw.startsWith("1-") && appFormat(template)) {
+            options.add("R:" + template.charAt(0) + raw.substring(1, 14) + template.substring(14));
+          }
+        }
+      }
+    }
+    options.addAll(remotes);
+    options.addAll(testProfiles(remotes));
+    for (String k : remotes)
+      if (!k.startsWith("R:1-")) {
+        // Some FanLamp handsets use service data even with the phone prefix.
+        options.add("S:3-" + k.substring(4, 16) + "208000");
+        if ("R:1-000000".equals(preferred)) {
+          int id = Integer.parseUnsignedInt(k.substring(4, 12), 16);
+          int group = Integer.parseInt(k.substring(13, 15), 16);
+          options.add("R:" + Protocol.profile(1, id & 0xfff0ff, group & 15, 0));
+        }
+      }
+    List<String> ordered = new ArrayList<>(options);
+    ordered.sort(Comparator.comparingInt(k -> style(k).equals(preferred) ? 0 : 1));
+    return ordered;
+  }
+
   static boolean appFormat(String key) {
-    return key.endsWith("-000000") || key.endsWith("-208000") || key.endsWith("-108000");
+    return !key.startsWith("S:")
+        && (key.endsWith("-000000") || key.endsWith("-208000") || key.endsWith("-108000"));
   }
 
   static final int SET_LOW = 2;
@@ -142,7 +183,7 @@ final class Remote {
       Protocol.whiten(b, true);
       return b;
     }
-    b[18] = (byte) (seed ^ 1);
+    // Protocol.packet already encoded the high controller byte in b[18].
     b[19] = (byte) (seed ^ 1);
     buf.putShort(22, (short) Protocol.crc(b, 10, 12, seed ^ 65535));
     buf.putShort(24, (short) 0x9372);
