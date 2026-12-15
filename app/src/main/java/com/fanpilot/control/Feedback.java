@@ -50,7 +50,7 @@ final class Feedback {
         ui.action(
             card,
             "Ready to switch on",
-            GOLD,
+            ui.GOLD,
             () -> {
               if (!waiting || study == null) return;
               waiting = false;
@@ -58,7 +58,7 @@ final class Feedback {
               stage("Switch on at the wall now", 10000, () -> complete());
               refresh();
             });
-      ui.action(card, "Stop test", CHIP, this::cancel);
+      ui.action(card, "Stop test", ui.CHIP, this::cancel);
       ui.hint(
           card,
           "Keep FanPilot open. Stopping leaves the last setting in place. Check the fixture when"
@@ -71,17 +71,17 @@ final class Feedback {
         ui.hint(
             card,
             "Switch off at the wall before repeating. Only the last three completed runs count.");
-        ui.action(card, "Repeat power-up", CHIP, () -> request(3));
+        ui.action(card, "Repeat power-up", ui.CHIP, () -> request(3));
       }
       ui.action(
           card,
           "Copy report",
-          GOLD,
+          ui.GOLD,
           () -> {
             ui.getSystemService(ClipboardManager.class)
                 .setPrimaryClip(
                     ClipData.newPlainText(
-                        "FanPilot", "FanPilot 2.10 · " + modes[mode] + "\n" + result));
+                        "FanPilot", "FanPilot 2.11 · " + modes[mode] + "\n" + result));
             Toast.makeText(ui, "Report copied", Toast.LENGTH_SHORT).show();
           });
       ui.small(
@@ -105,7 +105,7 @@ final class Feedback {
               + " before testing brightness.");
       for (int i = 0; i < 3; i++) {
         int m = i;
-        ui.action(card, modes[i], i == 0 ? GOLD : CHIP, () -> request(m));
+        ui.action(card, modes[i], i == 0 ? ui.GOLD : ui.CHIP, () -> request(m));
       }
       ui.hint(card, "The fan test starts the blades twice. Check that they stop afterward.");
       card = ui.panel();
@@ -114,7 +114,7 @@ final class Feedback {
           card,
           "Switch off at the wall. Keep it off through 15 seconds of listening and a 10-second"
               + " control. Wait for the prompt to restore power. This test sends no commands.");
-      ui.action(card, "Listen for power-up", CHIP, () -> request(3));
+      ui.action(card, "Listen for power-up", ui.CHIP, () -> request(3));
       ui.hint(
           card,
           "Repeat three times here. Leaving diagnostics clears the comparison. Reports omit device"

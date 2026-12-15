@@ -2,7 +2,7 @@
 
 FanPilot is an open-source Android remote for compatible Bluetooth ceiling fans and lights. It supports handheld remotes, room groups, local schedules, and optional phone sync over Wi-Fi. FanPilot is licensed under [GPLv3](LICENSE).
 
-[Download FanPilot for Android](https://raw.githubusercontent.com/shalakolee/FanPilot/main/downloads/FanPilot-22.apk) · [Release notes](https://github.com/shalakolee/FanPilot/releases)
+[Download FanPilot for Android](https://raw.githubusercontent.com/shalakolee/FanPilot/main/downloads/FanPilot-23.apk) · [Release notes](https://github.com/shalakolee/FanPilot/releases)
 
 **Security notice** — A user reported “Harmful app blocked” for build 4. The cause remains unresolved. The Bluetooth changes in later builds do not resolve that warning. Keep Play Protect enabled and do not proceed past a security block.
 
@@ -23,17 +23,20 @@ Start here if your fixture works with [FanLamp Pro](https://play.google.com/stor
 
 ## Screenshots
 
-FanPilot 2.9 rendered with Robolectric using Android 14 and sample rooms. The same remote adapts to a wider screen when you unfold the phone.
+FanPilot 2.11 follows Android’s light and dark appearance automatically. These screenshots use sample rooms rendered with Robolectric on Android 14. The same remote adapts to a wider screen when you unfold the phone.
 
 <p>
   <img src="docs/screenshots/remote.png" width="30%" alt="Room remote with glass brightness dial, white temperature and fan controls">
+  <img src="docs/screenshots/light.png" width="30%" alt="Light mode with plum controls and copper highlights">
   <img src="docs/screenshots/house.png" width="30%" alt="Whole-house dashboard with room power and fan controls">
-  <img src="docs/screenshots/settings.png" width="30%" alt="Room settings for RGB lighting, fan speeds and custom photos">
+
 </p>
 
 <img src="docs/screenshots/foldable-rgb.png" width="75%" alt="Unfolded layout with room photo and RGB color sliders side by side">
 
 ## Optional controls
+
+<img src="docs/screenshots/settings.png" width="30%" alt="Room settings for RGB lighting, fan speeds and custom photos">
 
 Select a single fixture and open **Settings → Optional controls**. Each feature is hidden by default. Showing a control sends no command. You can enable any combination of the three.
 
@@ -143,7 +146,7 @@ Choose **Auto detect** to listen for compatible commands from another phone runn
 
 ## Updates without a GitHub account
 
-Starting with FanPilot 2.7 (build 19), Settings → Updates offers automatic checks and a manual check. On launch, the app reads a public build number from GitHub, with a one-hour interval after a successful check. The manual check skips that wait. When you select Update, FanPilot downloads the numbered APK and verifies its package name, version and signing certificate before opening the Android installer. Android still requires installation approval.
+Starting with FanPilot 2.7 (build 19), Settings → Updates offers automatic checks and a manual check. When you open or return to FanPilot, the app reads a public build number from GitHub, with a one-hour interval after a successful check. The manual check skips that wait. A newer build adds a dot to the Settings gear and an **Update available** button at the top of Settings. Tap the button to review the download. Choosing **Later** keeps the badge visible across restarts. Installing the current build clears it. When you select Update, FanPilot downloads the numbered APK and verifies its package name, version and signing certificate before opening the Android installer. Android still requires installation approval.
 
 If an older build asks for a token, install build 19 or later over the old version once. The app removes its saved update credentials on startup. This does not revoke the token on GitHub. Revoke the old token in [GitHub settings](https://github.com/settings/personal-access-tokens) if nothing else uses it.
 

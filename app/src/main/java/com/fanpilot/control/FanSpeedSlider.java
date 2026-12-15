@@ -11,6 +11,7 @@ import java.util.function.IntConsumer;
 /** Continuous visual position, discrete command on release. -1 means no known speed. */
 final class FanSpeedSlider extends View {
   final int max;
+  final boolean dark;
   final ControlLift incoming;
 
   void follow(float from) {
@@ -40,6 +41,7 @@ final class FanSpeedSlider extends View {
     super(a);
     incoming = new ControlLift(a, this);
     this.max = max;
+    dark = a.dark;
     this.preview = preview;
     this.commit = commit;
     dp = getResources().getDisplayMetrics().density;
@@ -76,7 +78,9 @@ final class FanSpeedSlider extends View {
             -h * .43f,
             0,
             h * .43f,
-            new int[] {0xfff7e5ff, 0xffe2c4ed, 0xffc99ed9},
+            !dark
+                ? new int[] {0xff9860a4, 0xff754681, 0xff5b3465}
+                : new int[] {0xfff7e5ff, 0xffe2c4ed, 0xffc99ed9},
             null,
             Shader.TileMode.CLAMP);
   }
@@ -84,7 +88,7 @@ final class FanSpeedSlider extends View {
   void number(Canvas c, int n, float x, float y, boolean active, float alpha) {
     paint.setTextSize((active ? 17 + lift : 15) * dp);
     paint.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-    paint.setColor(active ? 0xff301833 : 0xfffff6ff);
+    paint.setColor(active == dark ? 0xff301833 : 0xfffff6ff);
     paint.setAlpha(Math.round(255 * alpha));
     c.drawText(text(n), x, y - (paint.ascent() + paint.descent()) * .5f, paint);
   }
@@ -93,7 +97,7 @@ final class FanSpeedSlider extends View {
   protected void onDraw(Canvas c) {
     float w = getWidth(), h = getHeight(), step = w / (max + 1);
     paint.setStyle(Paint.Style.FILL);
-    paint.setColor(0x18ffffff);
+    paint.setColor(dark ? 0x18ffffff : 0xfff2e6e8);
     c.drawRoundRect(0, 0, w, h, 15 * dp, 15 * dp, paint);
     paint.setTextAlign(Paint.Align.CENTER);
     for (int i = 0; i <= max; i++) {

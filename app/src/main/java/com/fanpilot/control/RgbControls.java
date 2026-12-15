@@ -32,18 +32,18 @@ final class RgbControls {
     }
     LinearLayout header = a.box(parent, true);
     a.section(header, "RGB light").setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-    hex = a.label(header, "", 14, MUTED);
+    hex = a.label(header, "", 14, a.MUTED);
     preview = new View(a);
     header.addView(preview, a.dp(28), a.dp(28));
     LinearLayout buttons = a.box(parent, true);
     boolean known = a.prefs.contains(key + "rgbOn"), on = a.prefs.getBoolean(key + "rgbOn", false);
-    a.action(buttons, "On", known && on ? MINT : CHIP, () -> send(RGB_POWER, 1));
-    a.action(buttons, "Off", known && !on ? MINT : CHIP, () -> send(RGB_POWER, 0));
+    a.action(buttons, "On", known && on ? a.MINT : a.CHIP, () -> send(RGB_POWER, 1));
+    a.action(buttons, "Off", known && !on ? a.MINT : a.CHIP, () -> send(RGB_POWER, 0));
     boolean cycle = a.prefs.getBoolean(key + "rgbCycle", false);
     a.action(
         buttons,
         cycle ? "Stop cycle" : "Cycle",
-        cycle ? MINT : CHIP,
+        cycle ? a.MINT : a.CHIP,
         () -> send(cycle ? RGB_STOP : RGB_START, 0));
     add(parent, 0, "Hue", Math.round(hsv[0]) % 360);
     add(parent, 1, "Saturation", Math.round(hsv[1] * 100));
@@ -57,11 +57,11 @@ final class RgbControls {
 
   void add(LinearLayout parent, int i, String name, int progress) {
     LinearLayout row = a.box(parent, true);
-    TextView title = a.label(row, name, 13, INK);
+    TextView title = a.label(row, name, 13, a.INK);
     title.setMinWidth(a.dp(82));
     WarmthSlider bar = bars[i] = new WarmthSlider(a);
     row.addView(bar, new LinearLayout.LayoutParams(0, a.dp(48), 1));
-    values[i] = a.label(row, "", 13, MUTED);
+    values[i] = a.label(row, "", 13, a.MUTED);
     values[i].setMinWidth(a.dp(48));
     bar.setContentDescription("RGB " + name);
     bar.setMax(i == 0 ? 359 : 100);

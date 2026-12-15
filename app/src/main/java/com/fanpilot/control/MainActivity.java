@@ -12,7 +12,8 @@ import java.io.*;
 import java.util.*;
 
 public class MainActivity extends Activity {
-  static final int BG = 0xff1c0e19,
+  boolean dark;
+  int BG = 0xff1c0e19,
       PANEL = 0xff361e2f,
       CHIP = 0xff51374f,
       INK = 0xfffffbff,
@@ -132,6 +133,19 @@ public class MainActivity extends Activity {
 
   public void onCreate(Bundle state) {
     super.onCreate(state);
+    dark =
+        (getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+            == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    if (!dark) {
+      BG = 0xfffff7f3;
+      PANEL = 0xffffffff;
+      CHIP = 0xfff2e6e8;
+      INK = 0xff311d2a;
+      MUTED = 0xff6d5664;
+      MINT = 0xff754681;
+      GOLD = 0xffa44216;
+    }
     names = getSharedPreferences("names", 0);
     prefs = getSharedPreferences("settings", 0);
     radio = new Radio(this);
@@ -154,7 +168,7 @@ public class MainActivity extends Activity {
     scroll = new ScrollView(this);
     shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     nav = box(shell, true);
-    nav.setBackgroundColor(0xff281521);
+    nav.setBackgroundColor((dark ? 0xff281521 : 0xfffffaf7));
     nav.setPadding(dp(8), dp(3), dp(8), dp(4));
     scroll.setBackgroundColor(BG);
     shell.setOnApplyWindowInsetsListener(
@@ -175,7 +189,6 @@ public class MainActivity extends Activity {
         });
     setContentView(shell);
     render();
-    root.postDelayed(() -> updater.check(false), 1200);
   }
 
   @Override
@@ -194,6 +207,8 @@ public class MainActivity extends Activity {
     visibleCode = null;
     isStarted = false;
     scroll.removeCallbacks(resizeLayout);
+    updater.p.unregisterOnSharedPreferenceChangeListener(updater.listener);
+    root.removeCallbacks(checkUpdates);
     if (feedback != null) feedback.cancel();
     if (HomeState.listener == refreshHome) HomeState.listener = null;
     SyncService.learning = null;
@@ -272,7 +287,7 @@ public class MainActivity extends Activity {
   void highlight(TextView b, boolean active, int accent) {
     b.setSelected(active);
     if (!active) return;
-    GradientDrawable d = fill(0xff493043, 16);
+    GradientDrawable d = fill((dark ? 0xff493043 : 0xfffff8fc), 16);
     d.setStroke(dp(2), accent);
     b.setTextColor(accent);
     b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), d, null));
@@ -345,6 +360,7 @@ public class MainActivity extends Activity {
     panelParent = root;
     root.setOrientation(split ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
     root.setGravity(split ? Gravity.CENTER_VERTICAL : Gravity.TOP);
+    updateNotice = null;
     navigation(empty);
     if (feedback != null) {
       feedback.show();
@@ -383,15 +399,16 @@ public class MainActivity extends Activity {
     View shade = new View(this);
     shade.setBackground(
         new GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0x660e0510, 0, 0, 0x20210d1b, BG}));
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[] {0x660e0510, 0, 0, 0x40210d1b, 0xff1c0e19}));
     header.addView(shade, -1, -1);
     LinearLayout top = box(null, true);
     top.setPadding(dp(16), dp(4), dp(10), 0);
     header.addView(top, -1, dp(58));
-    TextView brand = label(top, "  FanPilot", 21, INK);
+    TextView brand = label(top, "  FanPilot", 21, Color.WHITE);
     brand.setTypeface(Typeface.DEFAULT);
     brand.setGravity(16);
-    brand.setCompoundDrawables(icon("fan", 24, INK), null, null, null);
+    brand.setCompoundDrawables(icon("fan", 24, Color.WHITE), null, null, null);
     brand.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
     if (!empty) {
       TextView link =
@@ -401,7 +418,7 @@ public class MainActivity extends Activity {
                   ? (SyncRestore.enabled(this) ? "Sync paused" : "Sync off")
                   : SyncService.active.scan == null ? "Reconnecting" : "Sync on",
               14,
-              INK);
+              Color.WHITE);
       link.setBackground(fill(0x88211121, 22));
       link.setMinHeight(dp(48));
       link.setGravity(17);
@@ -423,6 +440,7 @@ public class MainActivity extends Activity {
         LinearLayout side = box(null, true);
         TextView b = hold(side, plus ? "+" : "−", k, plus ? 20 : 40);
         b.setTextSize(26);
+        b.setTextColor(Color.WHITE);
         b.setTypeface(Typeface.DEFAULT);
         b.setPadding(0, 0, 0, 0);
         b.setContentDescription(plus ? "Brighten" : "Dim");
@@ -440,7 +458,7 @@ public class MainActivity extends Activity {
     LinearLayout rooms = box(bottom, true);
     int index = keys.indexOf(k);
     if (keys.size() > 1) arrow(rooms, "‹", keys, index, -1);
-    TextView name = label(rooms, empty ? "Your home" : title(k), compact ? 23 : 29, INK);
+    TextView name = label(rooms, empty ? "Your home" : title(k), compact ? 23 : 29, Color.WHITE);
     name.setTypeface(Typeface.DEFAULT);
     name.setGravity(17);
     name.setMaxLines(1);
@@ -454,7 +472,7 @@ public class MainActivity extends Activity {
       dots.setGravity(17);
       for (int i = 0; i < keys.size() && keys.size() <= 14; i++) {
         View dot = new View(this);
-        dot.setBackground(fill(index == i ? GOLD : 0x66ffffff, 4));
+        dot.setBackground(fill(index == i ? 0xffffb68f : 0x66ffffff, 4));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(7), dp(7));
         p.setMargins(dp(4), dp(4), dp(4), dp(4));
         dots.addView(dot, p);
@@ -469,7 +487,10 @@ public class MainActivity extends Activity {
     l.setPadding(dp(14), dp(split ? 20 : 9), dp(14), dp(split ? 20 : 14));
     GradientDrawable panel =
         new GradientDrawable(
-            GradientDrawable.Orientation.TL_BR, new int[] {PANEL, 0xff23101e, 0xff301927});
+            GradientDrawable.Orientation.TL_BR,
+            dark
+                ? new int[] {PANEL, 0xff23101e, 0xff301927}
+                : new int[] {PANEL, 0xfffffaf8, 0xfffff4ef});
     panel.setCornerRadius(dp(30));
     l.setBackground(panel);
     if (empty) {
@@ -544,7 +565,7 @@ public class MainActivity extends Activity {
           && "Remote".equals(prefs.getString(k + "rgbOrigin", ""))) rgb.follow(previousRgb);
     }
     View divider = new View(this);
-    divider.setBackgroundColor(0x55efdbed);
+    divider.setBackgroundColor((dark ? 0x55efdbed : 0x33a06b80));
     l.addView(divider, -1, dp(1));
     LinearLayout speedTitle = box(l, true);
     heading(speedTitle, "Fan speed", "fan")
@@ -755,7 +776,7 @@ public class MainActivity extends Activity {
   }
 
   void arrow(LinearLayout row, String s, List<String> keys, int i, int dir) {
-    TextView t = label(row, s, 32, INK);
+    TextView t = label(row, s, 32, Color.WHITE);
     t.setGravity(17);
     t.setWidth(dp(60));
     t.setContentDescription(dir < 0 ? "Previous room" : "Next room");
@@ -895,7 +916,7 @@ public class MainActivity extends Activity {
     for (TextView button : new TextView[] {cooler, warmer}) {
       button.setContentDescription(button == cooler ? "Cooler" : "Warmer");
       button.setTextSize(22);
-      button.setTextColor(button == cooler ? 0xffc5e1ff : GOLD);
+      button.setTextColor(button == cooler ? (dark ? 0xffc5e1ff : 0xff385b86) : GOLD);
       button.setBackgroundColor(0);
       button.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
     }
@@ -1481,11 +1502,15 @@ public class MainActivity extends Activity {
       };
   TextView countdown, timerButtonView;
 
+  final Runnable checkUpdates = () -> updater.check(false);
+
   public void onStart() {
     isStarted = true;
     super.onStart();
     radio.state.expire(System.currentTimeMillis());
     HomeState.listener = refreshHome;
+    updater.p.registerOnSharedPreferenceChangeListener(updater.listener);
+    root.postDelayed(checkUpdates, 1200);
     SyncRestore.resume(this);
     refreshHome.run();
     root.postDelayed(tick, 15000);
@@ -1956,9 +1981,35 @@ public class MainActivity extends Activity {
       int c = active ? GOLD : MUTED;
       t.setTextColor(c);
       t.setAlpha(t.isEnabled() ? 1 : .4f);
-      t.setBackground(active ? fill(0xff452835, 16) : null);
+      t.setBackground(active ? fill((dark ? 0xff452835 : 0xffffe4d6), 16) : null);
       t.setCompoundDrawables(null, icon(icons[i], 22, c), null, null);
       t.setCompoundDrawablePadding(dp(3));
+    }
+    updateIndicator();
+  }
+
+  TextView updateNotice;
+
+  void updateIndicator() {
+    long version = updater.available();
+    if (nav.getChildCount() == 4) {
+      TextView gear = (TextView) nav.getChildAt(SETTINGS);
+      Drawable image = icon("gear", 22, gear.getCurrentTextColor());
+      if (version > 0) {
+        GradientDrawable dot = fill(dark ? 0xffff896f : 0xffc22b38, 6);
+        dot.setStroke(dp(1), dark ? 0xff281521 : 0xfffffaf7);
+        LayerDrawable badge = new LayerDrawable(new Drawable[] {image, dot});
+        badge.setLayerInset(0, dp(3), 0, dp(3), 0);
+        badge.setLayerInset(1, dp(18), 0, 0, dp(12));
+        badge.setBounds(0, 0, dp(28), dp(22));
+        image = badge;
+      }
+      gear.setCompoundDrawables(null, image, null, null);
+      gear.setContentDescription(version > 0 ? "Settings, update available" : "Settings");
+    }
+    if (updateNotice != null) {
+      updateNotice.setVisibility(version > 0 ? View.VISIBLE : View.GONE);
+      updateNotice.setText("Update available · Build " + version + "  ›");
     }
   }
 
@@ -2121,6 +2172,8 @@ public class MainActivity extends Activity {
 
   void settingsPage(String k) {
     pageTitle("Settings", null);
+    updateNotice = action(root, "", GOLD, updater::offer);
+    updateIndicator();
     LinearLayout secondary = columns(), primary = panelParent;
     if (k != null) {
       LinearLayout card = panel();
@@ -2418,7 +2471,7 @@ public class MainActivity extends Activity {
     sw.setTrackTintList(
         new ColorStateList(
             new int[][] {new int[] {android.R.attr.state_checked}, new int[] {}},
-            new int[] {GOLD, 0xff735971}));
+            new int[] {GOLD, (dark ? 0xff735971 : 0xff94828c)}));
     sw.setOnCheckedChangeListener((v, on) -> power(k, on));
     row.addView(sw);
   }

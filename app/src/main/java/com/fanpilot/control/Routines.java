@@ -97,11 +97,7 @@ final class Routines {
       a.hint(card, time(a.ruleTime) + " every day");
       for (int n = 0; n < ACTIONS.length; n++) {
         int which = n;
-        a.action(
-            card,
-            ACTIONS[n],
-            MainActivity.CHIP,
-            () -> change(a, k, a.ruleTime + "/" + which, true));
+        a.action(card, ACTIONS[n], a.CHIP, () -> change(a, k, a.ruleTime + "/" + which, true));
       }
       a.small(
           card,
@@ -113,10 +109,10 @@ final class Routines {
       return;
     }
     a.hint(card, "Keep background sync on and your phone nearby.");
-    a.action(card, "Choose a time", MainActivity.CHIP, () -> schedule(a, k, 0));
+    a.action(card, "Choose a time", a.CHIP, () -> schedule(a, k, 0));
     LinearLayout row = a.box(card, true);
-    a.action(row, "Sunrise", MainActivity.CHIP, () -> schedule(a, k, 1));
-    a.action(row, "Sunset", MainActivity.CHIP, () -> schedule(a, k, 2));
+    a.action(row, "Sunrise", a.CHIP, () -> schedule(a, k, 1));
+    a.action(row, "Sunset", a.CHIP, () -> schedule(a, k, 2));
     for (int i = 0; i < rules.size(); i++) {
       String rule = rules.get(i), label = items.get(i + 3);
       a.small(

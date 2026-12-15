@@ -15,13 +15,33 @@ final class Updater {
   final MainActivity a;
   final android.content.SharedPreferences p;
   boolean checking;
+  long installed = Long.MAX_VALUE;
+  final SharedPreferences.OnSharedPreferenceChangeListener listener;
+
+  long available() {
+    long published = p.getLong("published", 0);
+    return published > installed ? published : 0;
+  }
+
+  void remember(long version) {
+    p.edit().putLong("lastCheck", System.currentTimeMillis()).putLong("published", version).apply();
+  }
+
   static final String BASE =
       "https://raw.githubusercontent.com/shalakolee/FanPilot/main/downloads/";
   static final long CHECK_INTERVAL = 60 * 60 * 1000L;
 
   Updater(MainActivity a) {
     this.a = a;
+    listener =
+        (prefs, key) -> {
+          if ("published".equals(key)) a.updateIndicator();
+        };
     p = a.getSharedPreferences("updates_fanpilot", 0);
+    try {
+      installed = a.getPackageManager().getPackageInfo(a.getPackageName(), 0).getLongVersionCode();
+    } catch (PackageManager.NameNotFoundException ignored) {
+    }
     // Drop both generations of stored credentials without decrypting them.
     for (SharedPreferences old :
         new SharedPreferences[] {p, a.getSharedPreferences("updates", 0)}) {
@@ -111,32 +131,13 @@ final class Updater {
                 } finally {
                   c.disconnect();
                 }
-                p.edit().putLong("lastCheck", System.currentTimeMillis()).apply();
-                long installed =
-                    a.getPackageManager()
-                        .getPackageInfo(a.getPackageName(), 0)
-                        .getLongVersionCode();
-                if (ver <= installed) {
-                  a.runOnUiThread(
-                      () -> {
-                        checking = false;
-                        if (manual) notice("No newer published update");
-                      });
-                  return;
-                }
-
-                final long version = ver;
+                remember(ver);
                 a.runOnUiThread(
                     () -> {
                       checking = false;
-                      if (a.isDestroyed() || a.isFinishing()) return;
-                      new AlertDialog.Builder(a)
-                          .setTitle("FanPilot update available")
-                          .setMessage(
-                              "Build " + version + " is available. Download and verify it now?")
-                          .setNegativeButton("Later", null)
-                          .setPositiveButton("Update", (d, w) -> download(version))
-                          .show();
+                      if (!manual || a.isDestroyed() || a.isFinishing() || !a.isStarted) return;
+                      if (available() == 0) notice("No newer published update");
+                      else offer();
                     });
               } catch (Exception x) {
                 a.runOnUiThread(
@@ -147,6 +148,17 @@ final class Updater {
               }
             })
         .start();
+  }
+
+  void offer() {
+    long version = available();
+    if (version == 0 || checking) return;
+    new AlertDialog.Builder(a)
+        .setTitle("FanPilot update available")
+        .setMessage("Build " + version + " is available. Download and verify it now?")
+        .setNegativeButton("Later", null)
+        .setPositiveButton("Update", (d, w) -> download(version))
+        .show();
   }
 
   void download(long ver) {

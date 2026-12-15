@@ -12,6 +12,60 @@ import org.robolectric.annotation.*;
 @Config(sdk = 34)
 public class GroupTest {
   @Test
+  public void updateBadgePersistsUntilInstalled() {
+    org.robolectric.android.controller.ActivityController<MainActivity> controller =
+        Robolectric.buildActivity(MainActivity.class).setup();
+    MainActivity a = controller.get();
+    a.go(MainActivity.SETTINGS);
+    long newer = a.updater.installed + 1;
+    assertEquals(android.view.View.GONE, a.updateNotice.getVisibility());
+    a.updater.remember(newer);
+    assertEquals(android.view.View.VISIBLE, a.updateNotice.getVisibility());
+    assertTrue(a.updateNotice.getText().toString().contains("Build " + newer));
+    a.updateNotice.performClick();
+    android.app.AlertDialog dialog =
+        org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+    dialog.dismiss();
+    controller.recreate();
+    a = controller.get();
+    assertEquals(newer, a.updater.available());
+    assertEquals("Settings, update available", a.nav.getChildAt(3).getContentDescription());
+    a.updater.installed = newer;
+    a.updateIndicator();
+    assertEquals(android.view.View.GONE, a.updateNotice.getVisibility());
+    assertEquals("Settings", a.nav.getChildAt(3).getContentDescription());
+  }
+
+  @Test
+  @Config(qualifiers = "w390dp-h840dp-notnight-xhdpi")
+  public void followSystemTheme() {
+    org.robolectric.android.controller.ActivityController<MainActivity> c =
+        Robolectric.buildActivity(MainActivity.class).setup();
+    MainActivity a = c.get();
+    a.saveFixture("a", "Bedroom");
+    find(a.root, "Off timer").performClick();
+    assertFalse(a.dark);
+    int lightBg = a.BG;
+    int lightText = a.INK;
+    for (boolean night : new boolean[] {true, false}) {
+      android.content.res.Configuration cfg =
+          new android.content.res.Configuration(a.getResources().getConfiguration());
+      cfg.uiMode =
+          (cfg.uiMode & ~android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+              | (night
+                  ? android.content.res.Configuration.UI_MODE_NIGHT_YES
+                  : android.content.res.Configuration.UI_MODE_NIGHT_NO);
+      c.configurationChange(cfg);
+      a = c.get();
+      assertEquals(night, a.dark);
+      assertEquals(!night, lightBg == a.BG);
+      assertEquals(!night, lightText == a.INK);
+      assertEquals("a", a.selected);
+      assertNotNull(find(a.root, "Cancel timer"));
+    }
+  }
+
+  @Test
   public void rgbFrames() throws Exception {
     assertArrayEquals(
         bytes("77F8B65F2B5E00FC31519CFED2F724CB8CFC7C12F4E4D738217F"),
