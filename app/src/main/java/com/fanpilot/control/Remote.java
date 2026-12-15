@@ -72,7 +72,10 @@ final class Remote {
     }
     seen(
         Protocol.profile(1, id, group, prefix),
-        (b[10] & 255) << 24 | (b[17] & 255) << 16 | (b[13] & 255) << 8 | (b[14] & 255));
+        (b[10] & 255) << 24
+            | (Protocol.rgbCommand(b[10])
+                ? (b[13] & 255) << 16 | (b[14] & 255) << 8 | (b[15] & 255)
+                : (b[17] & 255) << 16 | (b[13] & 255) << 8 | (b[14] & 255)));
   }
 
   // A controller ID can be accepted in either the app or the handheld frame.
@@ -182,7 +185,7 @@ final class Remote {
       b[0] = -16;
       b[1] = -1;
       if (cmd == 49) b[14] = 0;
-      Arrays.fill(b, 15, 26, (byte) 0);
+      Arrays.fill(b, Protocol.rgbCommand(cmd) ? 16 : 15, 26, (byte) 0);
       if (cmd >= 4 && cmd <= 7) {
         b[15] = (byte) 128;
         b[16] = 2;

@@ -12,6 +12,71 @@ import org.robolectric.annotation.*;
 @Config(sdk = 34)
 public class GroupTest {
   @Test
+  public void rgbFrames() throws Exception {
+    assertArrayEquals(
+        bytes("77F8B65F2B5E00FC31519CFED2F724CB8CFC7C12F4E4D738217F"),
+        Protocol.packet("1-003D5022-02-000000", 237, 0x8d, 34, 255, 0, 0));
+    assertArrayEquals(
+        bytes("F0082080B809E122C6F2D3A7674EA49F98F6B65C748B532B1AC6"),
+        Protocol.packet("3-D2135C22-02-208000", 125, 0x2b53, 34, 255, 0, 0));
+    assertArrayEquals(
+        bytes("F0081080B809E122C6F2D3A7674EA49F98F6B6A2228B532BADB3"),
+        Protocol.packet("2-D2135C22-02-108000", 125, 0x2b53, 34, 255, 0, 0));
+    assertArrayEquals(
+        bytes("77F8B65F2B5E00FC3151A0FED20824CB8BFC2648F4BEF3069260"),
+        Protocol.packet("1-003D5022-02-000000", 13, 0xd7, 30, 0, 0, 0));
+  }
+
+  @Test
+  public void rgbIsOptInAndIndependent() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    String k = "R:3-02227574-00-100056";
+    a.names.edit().putString(k, "Study").apply();
+    a.selected = k;
+    a.go(0);
+    assertNull(a.rgb);
+    a.prefs
+        .edit()
+        .putBoolean(k + "rgbEnabled", true)
+        .putBoolean(k + "estimate", false)
+        .putInt(k + "speed", 4)
+        .apply();
+    HomeState state = new HomeState(a);
+    state.observe(k, 0x2211cc55, 12345);
+    a.render();
+    assertNotNull(a.rgb);
+    assertEquals(0xff11cc55, a.prefs.getInt(k + "rgb", 0));
+    assertFalse(a.prefs.getBoolean(k + "estimate", true));
+    assertEquals(4, a.prefs.getInt(k + "speed", 0));
+    state.apply(k, 28, 1, 0, 0, false);
+    state.apply(k, 30, 0, 0, 0, false);
+    assertTrue(a.prefs.getBoolean(k + "rgbCycle", false));
+    List<Integer> commands = new ArrayList<>();
+    a.radio =
+        new Radio(a) {
+          @Override
+          void send(String key, int cmd, int red, int green, int blue) {
+            commands.add(cmd);
+            state.apply(key, cmd, red, green, blue, false);
+          }
+        };
+    a.render();
+    a.rgb.bars[0].setProgress(212);
+    a.rgb.bars[1].setProgress(74);
+    a.rgb.bars[2].setProgress(0);
+    assertTrue(commands.isEmpty());
+    a.rgb.commit();
+    assertEquals(Arrays.asList(31, 34), commands);
+    a.render();
+    assertEquals(212, a.rgb.bars[0].getProgress());
+    assertEquals(74, a.rgb.bars[1].getProgress());
+    assertEquals(0, a.rgb.bars[2].getProgress());
+    state.apply(k, 111, 0, 0, 0, false);
+    assertFalse(a.prefs.getBoolean(k + "rgbCycle", true));
+    assertFalse(a.prefs.getBoolean(k + "rgbOn", true));
+  }
+
+  @Test
   public void discoverWithoutVersionPicker() throws Exception {
     MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
     Radio radio =

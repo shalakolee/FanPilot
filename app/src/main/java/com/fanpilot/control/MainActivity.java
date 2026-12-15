@@ -200,6 +200,7 @@ public class MainActivity extends Activity {
 
   FanSpeedSlider fanSlider;
   BrightnessDial dialView;
+  RgbControls rgb;
   WarmthSlider warmthView;
   RoomHeader roomHeader;
 
@@ -210,7 +211,8 @@ public class MainActivity extends Activity {
   boolean refreshAfterSlide;
 
   boolean sliding() {
-    return fanSlider != null && fanSlider.busy()
+    return rgb != null && rgb.busy()
+        || fanSlider != null && fanSlider.busy()
         || dialView != null && dialView.lift.busy()
         || warmthView != null && warmthView.lift.busy();
   }
@@ -276,6 +278,8 @@ public class MainActivity extends Activity {
     float beforeSpeed = fanSlider == null ? -1 : fanSlider.position;
     displayedRoom = null;
     dialView = null;
+    RgbControls previousRgb = rgb;
+    rgb = null;
     warmthView = null;
     roomHeader = null;
     fanSlider = null;
@@ -507,6 +511,12 @@ public class MainActivity extends Activity {
     powerIcon(light, "Fan + light off", () -> extra(k, 111, 0));
     if (correcting) correction(l, k);
     slider(l, k, "Warmth", 50, 0);
+    if (!group(k) && prefs.getBoolean(k + "rgbEnabled", false)) {
+      rgb = new RgbControls(this, l, k);
+      if (k.equals(lastRoom)
+          && previousRgb != null
+          && "Remote".equals(prefs.getString(k + "rgbOrigin", ""))) rgb.follow(previousRgb);
+    }
     View divider = new View(this);
     divider.setBackgroundColor(0x55efdbed);
     l.addView(divider, -1, dp(1));
@@ -819,7 +829,7 @@ public class MainActivity extends Activity {
     label(row, title, 16, INK);
     TextView t = label(row, v + "%", 14, MUTED);
     t.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-    TextView cycle = label(row, "Cycle color", 14, GOLD);
+    TextView cycle = label(row, "Cycle temp", 14, GOLD);
     cycle.setGravity(17);
     cycle.setMinHeight(dp(38));
     cycle.setOnClickListener(vw -> cycle(k));
@@ -2072,6 +2082,16 @@ public class MainActivity extends Activity {
               render();
               scroll.scrollTo(0, 0);
             });
+        boolean enabled = prefs.getBoolean(k + "rgbEnabled", false);
+        action(
+            card,
+            "RGB lighting · " + (enabled ? "On" : "Off"),
+            enabled ? MINT : CHIP,
+            () -> {
+              prefs.edit().putBoolean(k + "rgbEnabled", !enabled).apply();
+              render();
+            });
+        hint(card, "Show experimental color controls for this room. Requires an RGB light.");
         section(card, "Fan speeds");
         LinearLayout levels = box(card, true);
         for (int max : new int[] {3, 6})

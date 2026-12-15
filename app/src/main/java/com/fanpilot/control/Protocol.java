@@ -126,6 +126,12 @@ final class Protocol {
     return String.format(Locale.ROOT, "A-%08X", id);
   }
 
+  static final int RGB_POWER = 0x1c, RGB_START = 0x1e, RGB_STOP = 0x1f, RGB_COLOR = 0x22;
+
+  static boolean rgbCommand(int cmd) {
+    return cmd == RGB_POWER || cmd == RGB_START || cmd == RGB_STOP || cmd == RGB_COLOR;
+  }
+
   static byte[] packet(String key, int tx, int seed, int cmd, int a, int x, int y)
       throws Exception {
     if (Remote.learned(key)) return Remote.packet(key, tx, seed, cmd, a, x, y);
@@ -150,13 +156,20 @@ final class Protocol {
         y = a == 32 && x > 0 ? 6 : 0;
         if (y == 6) cmd = 50;
       }
+      // V1 carries the RGB triplet in place of the usual two arguments and marker.
+      int last = 0x83;
+      if (rgbCommand(cmd)) {
+        last = y;
+        y = x;
+        x = a;
+      }
       buf.put(legacy)
           .put((byte) cmd)
           .put((byte) id)
           .put((byte) (((id >> 8) & 240) | (g & 15)))
           .put((byte) x)
           .put((byte) y)
-          .put((byte) 0x83)
+          .put((byte) last)
           .put((byte) tx)
           .put((byte) (cmd == 33 ? a : 0))
           .put((byte) (seed ^ (id >> 16)))
@@ -193,7 +206,7 @@ final class Protocol {
       whiten(b, false);
       if ((short) crc(b, 10, 14, 0xa5be) != buf.getShort(24)
           || (short) crc(b, 10, 12, (buf.getShort(20) & 65535) ^ 65535) != buf.getShort(22)
-          || b[15] != -125
+          || (!rgbCommand(b[10]) && b[15] != -125)
           || b[19] != b[21]) return null;
       return profile(
           1, ((b[18] ^ b[19]) & 255) << 16 | (b[12] & 240) << 8 | (b[11] & 255), b[12] & 15, 0);

@@ -41,7 +41,7 @@ final class HomeState {
       repeats.put(repeat, now);
       if (last != null && now - last < (toggle ? 650 : 240)) continue;
       if (toggle) cmd = 9;
-      if (old && cmd != 33) {
+      if (old && cmd != 33 && !Protocol.rgbCommand(cmd)) {
         a = x;
         x = y;
         if (cmd == 49 || cmd == 50) x = a;
@@ -58,6 +58,19 @@ final class HomeState {
     String p = id + "estimate", speed = id + "speed", mode = id + "mode";
     long now = System.currentTimeMillis();
     int[] fields = {};
+    if (Protocol.rgbCommand(cmd)) {
+      if (!prefs.getBoolean(id + "rgbEnabled", false)) return;
+      if (cmd == Protocol.RGB_COLOR) {
+        e.putInt(id + "rgb", android.graphics.Color.rgb(a, x, y))
+            .putBoolean(id + "rgbCycle", false);
+      } else if (cmd == Protocol.RGB_POWER) {
+        e.putBoolean(id + "rgbOn", a != 0);
+        if (a == 0) e.putBoolean(id + "rgbCycle", false);
+      } else e.putBoolean(id + "rgbCycle", cmd == Protocol.RGB_START);
+      e.putString(id + "rgbOrigin", heard ? "Remote" : "This phone").apply();
+      refresh();
+      return;
+    }
     switch (cmd) {
       case 9:
         if (!prefs.contains(p)) return;
@@ -70,6 +83,7 @@ final class HomeState {
         fields = new int[] {0};
         break;
       case 111:
+        e.putBoolean(id + "rgbOn", false).putBoolean(id + "rgbCycle", false);
         fields = new int[] {0, 3};
         e.putBoolean(p, false)
             .putInt(speed, 0)

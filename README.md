@@ -2,13 +2,52 @@
 
 FanPilot is an open-source Android remote for compatible Bluetooth ceiling fans and lights. It supports handheld remotes, room groups, local schedules, and optional phone sync over Wi-Fi. FanPilot is licensed under [GPLv3](LICENSE).
 
-[Download FanPilot for Android](https://raw.githubusercontent.com/shalakolee/FanPilot/main/downloads/FanPilot-19.apk) · [Release notes](https://github.com/shalakolee/FanPilot/releases)
+[Download FanPilot for Android](https://raw.githubusercontent.com/shalakolee/FanPilot/main/downloads/FanPilot-20.apk) · [Release notes](https://github.com/shalakolee/FanPilot/releases)
 
 **Security notice** — A user reported “Harmful app blocked” for build 4. The cause remains unresolved. The Bluetooth changes in later builds do not resolve that warning. Keep Play Protect enabled and do not proceed past a security block.
 
 [Signed Android builds](https://github.com/shalakolee/FanPilot/tree/main/downloads) require Android 12 or newer. Keep FanLamp Pro installed until each fixture works. Allow Nearby devices and enable Bluetooth. Retry your first action after granting permission.
 
-![Whole-house overview and sample group controls](preview.png)
+## Supported fans and lights
+
+Start here if your fixture works with [FanLamp Pro](https://play.google.com/store/apps/details?id=com.jingyuan.fan_lamp). FanPilot speaks the V3, V2 and V1 Bluetooth advertising formats. The receiver inside the fixture determines which controls work. We have no verified retail model numbers yet.
+
+| Fixture | Controls to try | Evidence |
+| --- | --- | --- |
+| Ceiling fan with a dimmable white light | Light power, dimming, white temperature, night light, fan speed and combined power off | A user confirmed control of a white-light fan via a learned remote. Individual features vary. |
+| Six-speed or three-speed fan | Speed, stop, direction, breeze, sleep and timer | Protocol support. Choose the speed count in Settings. Some receivers lack reverse or modes. |
+| Dimmable or tunable-white ceiling lamp | Power, brightness, warm through cool white and night light | Protocol support. A fixed-white lamp may only respond to power or brightness. |
+| RGB light or RGB accent channel on a fan | Color, intensity, RGB power and automatic cycling | Experimental. Color packets match V1, V2 and V3 reference examples. Physical RGB testing is still needed. |
+
+**Check your fixture** with **Learn from remote** using two different button presses, or use **Auto detect** while another phone sends commands from FanLamp Pro. Keep the profile only after you see a physical change. A Bluetooth broadcast alone cannot confirm compatibility or the current light state. Infrared-only and Wi-Fi-only devices need a different controller.
+
+## Screenshots
+
+FanPilot 2.8 rendered with Robolectric using Android 14 and sample rooms. The same remote adapts to a wider screen when you unfold the phone.
+
+<p>
+  <img src="docs/screenshots/remote.png" width="30%" alt="Room remote with glass brightness dial, white temperature and fan controls">
+  <img src="docs/screenshots/house.png" width="30%" alt="Whole-house dashboard with room power and fan controls">
+  <img src="docs/screenshots/settings.png" width="30%" alt="Room settings for RGB lighting, fan speeds and custom photos">
+</p>
+
+<img src="docs/screenshots/foldable-rgb.png" width="75%" alt="Unfolded layout with room photo and RGB color sliders side by side">
+
+## RGB lighting
+
+Select a single room and turn on **Settings → RGB lighting** to show the color controls. This setting sends nothing to the fixture. Leave it off for white-only lights.
+
+On **Remote**, tap **On** in the RGB section, then drag **Hue**, **Saturation** or **Intensity**. The swatch previews your choice. Release to send the color. **Cycle** starts the fixture's automatic color sequence. **Stop cycle** ends it. Picking a fixed color also requests a stop when FanPilot thinks cycling is active. **Cycle temp** adjusts the separate white light.
+
+RGB settings are local to the individual room on this phone. Groups, saved scenes, schedules and linked-phone sync do not carry RGB values. The swatch shows the selected color, including during a cycle. It cannot show the actual color currently playing on the lamp.
+
+### Feature comparison with FanLamp Pro
+
+A static review of FanLamp Pro 1.4.7 with Rea found Bluetooth advertising commands for RGB color (`0x22` with red, green and blue bytes), automatic cycling (`0x1E` and `0x1F`) and a separate RGB power method (`0x1C` with a power flag). The power method appears in the Android bridge, but its use by the original interface is unconfirmed. [Reference packets](https://github.com/NicoIIT/ha-ble-adv/blob/aa900ec303760c15b0fa2b9b0ff83c4f16897a34/tests/codecs/test_fanlamp.py#L468-L532) cover fixed color and cycling.
+
+* FanLamp Pro also has controls for a separate auxiliary lamp and fan oscillation on some models. FanPilot lacks dedicated controls for both. Oscillation moves the fan from side to side and differs from reversing blade direction.
+* FanLamp Pro includes QR transfer of pairing data and receiver unpairing. FanPilot can sync estimates between phones. Removing a room deletes its local record and leaves the physical receiver paired.
+* The Android bridge also names heating, temperature, ventilation and swing functions. The review found no evidence that a standard fan exposes those options or reports live state.
 
 ## Device feedback test (2.2)
 
@@ -44,7 +83,7 @@ Use the bottom tabs to switch between **Remote**, **House**, **Scenes** and **Se
 * The brightness dial, warmth thumb and fan selector lift and settle when you adjust them. Incoming changes from a linked phone or a recognized remote animate on the visible fixture with background sync enabled. The animation never sends a command back. A gesture in progress takes priority.
 * Peach icon strokes indicate the active light preset. Outlines indicate estimated fan modes, direction and active timers. A filled Fan modes or Off timer tab shows which panel is open. An outline can remain visible when that panel is closed.
 
-* **Night light** sends the remote’s native night command. Customized Night presets from earlier versions appear under **Scenes** as **Saved Night**. Hold the minus and plus controls beside the dial or warmth slider for repeated adjustments. **Cycle color** sends the remote’s warm, cool or neutral command.
+* **Night light** sends the remote’s native night command. Customized Night presets from earlier versions appear under **Scenes** as **Saved Night**. Hold the minus and plus controls beside the dial or warmth slider for repeated adjustments. **Cycle temp** sends the remote’s warm, cool or neutral command.
 * Stop the fan and wait for the blades to stop before changing direction in **Fan modes**. A direction toggle may start the fan. **Breeze** selects natural wind. **Fan modes** also offers sleep mode, gradual slowdown to speed 1 and normal mode. The experimental beep toggle is in Settings. Choose speed 2 or higher before gradual slowdown.
 * **Off timer** offers fixture presets from 15 minutes through four hours, including two hours. Cancellation requests a zero-minute timer. Verify the result on the fixture. **Custom**, six and eight hours are phone timers that send All off to the chosen targets. The countdown is an estimate. The power icon controls both light and fan.
 * With sync active choose **Settings → Learn a button** on an individual fixture. Press a supported button on the linked remote and name it. Find it under **Saved buttons** on the remote. Setup and unpair commands are excluded. Use Auto detect for wall-switch pairing.
