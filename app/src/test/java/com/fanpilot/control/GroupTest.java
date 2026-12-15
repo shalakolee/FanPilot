@@ -12,6 +12,62 @@ import org.robolectric.annotation.*;
 @Config(sdk = 34)
 public class GroupTest {
   @Test
+  @Config(qualifiers = "w600dp-h760dp-xhdpi")
+  public void extraControlsScrollWithoutMovingRoom() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    a.saveFixture("a", "Office");
+    a.saveFixture("b", "Bedroom");
+    a.prefs
+        .edit()
+        .putBoolean("b" + "rgbEnabled", true)
+        .putBoolean("b" + "oscEnabled", true)
+        .putBoolean("b" + "auxEnabled", true)
+        .apply();
+    a.render();
+    resizeWindow(a, 600, 760);
+    assertEquals(a.scroll.getHeight(), a.roomHeader.getHeight());
+    a.scroll.scrollTo(0, 10000);
+    assertTrue(a.scroll.getScrollY() > 0);
+    assertEquals(a.scroll.getScrollY(), a.roomHeader.getTranslationY(), .5f);
+    assertEquals(a.rgb.bars[0].getWidth(), a.rgb.bars[2].getWidth());
+    assertEquals(a.rgb.bars[0].getLeft(), a.rgb.bars[1].getLeft());
+    // The buttons live in a nested row. Compare edges in window coordinates.
+    int[] rail = new int[2], edge = new int[2];
+    a.fanSlider.getLocationInWindow(rail);
+    find(a.root, "Fan modes").getLocationInWindow(edge);
+    assertEquals(rail[0], edge[0]);
+    android.view.View timer = find(a.root, "Off timer");
+    timer.getLocationInWindow(edge);
+    assertEquals(rail[0] + a.fanSlider.getWidth(), edge[0] + timer.getWidth());
+  }
+
+  @Test
+  @Config(qualifiers = "w390dp-h844dp-notnight-xhdpi")
+  public void photoControlsFollowTheme() {
+    org.robolectric.android.controller.ActivityController<MainActivity> c =
+        Robolectric.buildActivity(MainActivity.class).setup();
+    MainActivity a = c.get();
+    a.saveFixture("a", "Office");
+    a.saveFixture("b", "Bedroom");
+    for (boolean dark : new boolean[] {false, true}) {
+      if (dark) {
+        android.content.res.Configuration cfg =
+            new android.content.res.Configuration(a.getResources().getConfiguration());
+        cfg.uiMode =
+            (cfg.uiMode & ~android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                | android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        c.configurationChange(cfg);
+        a = c.get();
+      }
+      assertEquals(dark, a.dark);
+      for (String control : new String[] {"Bedroom", "Brighten", "Dim", "Next room", "Sync off"}) {
+        android.widget.TextView label = (android.widget.TextView) find(a.roomHeader, control);
+        assertEquals(control, a.INK, label.getCurrentTextColor());
+      }
+    }
+  }
+
+  @Test
   public void updateBadgePersistsUntilInstalled() {
     org.robolectric.android.controller.ActivityController<MainActivity> controller =
         Robolectric.buildActivity(MainActivity.class).setup();

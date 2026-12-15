@@ -8,6 +8,7 @@ final class WarmthSlider extends SeekBar {
   final ControlLift lift;
   final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
   final float dp;
+  final int outline, accent;
   boolean cancelled;
 
   void follow(int from) {
@@ -20,6 +21,8 @@ final class WarmthSlider extends SeekBar {
     super(a);
     dp = getResources().getDisplayMetrics().density;
     lift = new ControlLift(a, this);
+    outline = a.dark ? 0x88311d2a : 0xff754681;
+    accent = a.GOLD;
   }
 
   @Override
@@ -31,10 +34,13 @@ final class WarmthSlider extends SeekBar {
     float t = lift.amount, y = getHeight() / 2f - 3 * dp * t, r = (10 + 4 * t) * dp;
     paint.setColor(0x401b0c16);
     canvas.drawCircle(x, y + dp, r + dp, paint);
+    paint.setColor(outline);
+    canvas.drawCircle(x, y, r + 1.5f * dp, paint);
     paint.setColor(Color.WHITE);
     canvas.drawCircle(x, y, r, paint);
     if (t > 0) {
-      paint.setColor(Color.argb((int) (220 * t), 255, 184, 138));
+      paint.setColor(accent);
+      paint.setAlpha((int) (220 * t));
       canvas.drawCircle(x, y, 7 * t * dp, paint);
     }
   }

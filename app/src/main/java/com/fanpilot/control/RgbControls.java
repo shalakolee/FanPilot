@@ -62,7 +62,8 @@ final class RgbControls {
     WarmthSlider bar = bars[i] = new WarmthSlider(a);
     row.addView(bar, new LinearLayout.LayoutParams(0, a.dp(48), 1));
     values[i] = a.label(row, "", 13, a.MUTED);
-    values[i].setMinWidth(a.dp(48));
+    values[i].setWidth(a.dp(52));
+    values[i].setGravity(android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL);
     bar.setContentDescription("RGB " + name);
     bar.setMax(i == 0 ? 359 : 100);
     bar.setPadding(a.dp(15), 0, a.dp(15), 0);
@@ -117,7 +118,9 @@ final class RgbControls {
     values[1].setText(s + "%");
     values[2].setText(v + "%");
     hex.setText(String.format(Locale.ROOT, "#%06X", color & 0xffffff));
-    preview.setBackground(a.fill(color, 14));
+    GradientDrawable swatch = a.fill(color, 14);
+    swatch.setStroke(a.dp(1), a.dark ? 0x66ffffff : 0x55311d2a);
+    preview.setBackground(swatch);
     return color;
   }
 

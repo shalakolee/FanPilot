@@ -43,6 +43,7 @@ public class MainActivity extends Activity {
   LinearLayout box(LinearLayout parent, boolean row) {
     LinearLayout l = new LinearLayout(this);
     l.setOrientation(row ? 0 : 1);
+    l.setBaselineAligned(false);
     l.setGravity(Gravity.CENTER_VERTICAL);
     if (parent != null) parent.addView(l, new LinearLayout.LayoutParams(-1, -2));
     return l;
@@ -61,9 +62,9 @@ public class MainActivity extends Activity {
 
   TextView action(LinearLayout parent, String s, int color, Runnable r) {
     TextView t = label(parent, s, 15, color == CHIP ? INK : BG);
-    t.setGravity(17);
+    t.setGravity(Gravity.CENTER);
     t.setTypeface(Typeface.DEFAULT_BOLD);
-    t.setMinHeight(dp(49));
+    t.setMinHeight(dp(48));
     t.setMinWidth(dp(44));
     t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33888888), fill(color, 16), null));
     LinearLayout.LayoutParams p =
@@ -165,7 +166,29 @@ public class MainActivity extends Activity {
     }
     shell = box(null, false);
     shell.setBackgroundColor(BG);
-    scroll = new ScrollView(this);
+    scroll =
+        new ScrollView(this) {
+          @Override
+          protected void onMeasure(int width, int height) {
+            // Keep the photo and dial within the visible pane even when extra controls
+            // make the other column much taller than the window.
+            if (roomHeader != null
+                && root.getOrientation() == LinearLayout.HORIZONTAL
+                && MeasureSpec.getMode(height) == MeasureSpec.EXACTLY) {
+              int viewport = Math.max(dp(266), MeasureSpec.getSize(height));
+              roomHeader.getLayoutParams().height = viewport;
+              View controls = root.getChildAt(1);
+              if (controls != null && controls.getMinimumHeight() != viewport)
+                controls.setMinimumHeight(viewport);
+            }
+            super.onMeasure(width, height);
+          }
+        };
+    scroll.setOnScrollChangeListener(
+        (v, x, y, oldX, oldY) -> {
+          if (roomHeader != null && root.getOrientation() == LinearLayout.HORIZONTAL)
+            roomHeader.setTranslationY(y);
+        });
     shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     nav = box(shell, true);
     nav.setBackgroundColor((dark ? 0xff281521 : 0xfffffaf7));
@@ -389,7 +412,10 @@ public class MainActivity extends Activity {
     if (split) {
       root.setPadding(0, 0, 0, 0);
       header.setMinimumHeight(dp(266));
-      root.addView(header, new LinearLayout.LayoutParams(0, -1, 1));
+      LinearLayout.LayoutParams bounds = new LinearLayout.LayoutParams(0, -1, 1);
+      bounds.gravity = Gravity.TOP;
+      header.setTranslationY(scroll.getScrollY());
+      root.addView(header, bounds);
     } else root.addView(header, -1, h);
     ImageView photo = new ImageView(this);
     photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -400,14 +426,17 @@ public class MainActivity extends Activity {
     shade.setBackground(
         new GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[] {0x660e0510, 0, 0, 0x40210d1b, 0xff1c0e19}));
+            new int[] {0x99140812, 0x16140812, 0, 0x24140812, 0x99140812}));
     header.addView(shade, -1, -1);
     LinearLayout top = box(null, true);
-    top.setPadding(dp(16), dp(4), dp(10), 0);
+    top.setPadding(dp(12), dp(4), dp(12), 0);
     header.addView(top, -1, dp(58));
-    TextView brand = label(top, "  FanPilot", 21, Color.WHITE);
+    TextView brand = label(top, "FanPilot", 20, Color.WHITE);
     brand.setTypeface(Typeface.DEFAULT);
-    brand.setGravity(16);
+    brand.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+    brand.setCompoundDrawablePadding(dp(8));
+    brand.setSingleLine();
+    brand.setEllipsize(android.text.TextUtils.TruncateAt.END);
     brand.setCompoundDrawables(icon("fan", 24, Color.WHITE), null, null, null);
     brand.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
     if (!empty) {
@@ -418,8 +447,8 @@ public class MainActivity extends Activity {
                   ? (SyncRestore.enabled(this) ? "Sync paused" : "Sync off")
                   : SyncService.active.scan == null ? "Reconnecting" : "Sync on",
               14,
-              Color.WHITE);
-      link.setBackground(fill(0x88211121, 22));
+              INK);
+      link.setBackground(fill(dark ? 0xd9211121 : 0xe6fff7f3, 24));
       link.setMinHeight(dp(48));
       link.setGravity(17);
       link.setPadding(dp(14), 0, dp(14), 0);
@@ -429,7 +458,7 @@ public class MainActivity extends Activity {
               Math.max(dp(88), paneWidth - dp(124)),
               split
                   ? Math.min(dp(360), Math.max(dp(132), height - dp(212)))
-                  : h - dp(compact ? 94 : 123));
+                  : h - dp(compact ? 110 : 136));
       BrightnessDial dial =
           new BrightnessDial(this, prefs.getInt(k + "Brightness", 85), n -> dial(k, n));
       FrameLayout.LayoutParams pos = new FrameLayout.LayoutParams(size, size, Gravity.CENTER);
@@ -440,11 +469,11 @@ public class MainActivity extends Activity {
         LinearLayout side = box(null, true);
         TextView b = hold(side, plus ? "+" : "−", k, plus ? 20 : 40);
         b.setTextSize(26);
-        b.setTextColor(Color.WHITE);
+        b.setTextColor(INK);
         b.setTypeface(Typeface.DEFAULT);
         b.setPadding(0, 0, 0, 0);
         b.setContentDescription(plus ? "Brighten" : "Dim");
-        b.setBackground(fill(0x97311c2d, 24));
+        b.setBackground(fill(dark ? 0xca311c2d : 0xe6fff7f3, 24));
         b.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
         FrameLayout.LayoutParams param =
             new FrameLayout.LayoutParams(
@@ -455,10 +484,15 @@ public class MainActivity extends Activity {
     }
     LinearLayout bottom = box(null, false);
     header.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+    bottom.setPadding(dp(6), dp(compact ? 4 : 10), dp(6), dp(compact ? 2 : 6));
+    bottom.setBackground(
+        new GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[] {BG & 0xffffff, (BG & 0xffffff) | 0xe6000000, BG, BG}));
     LinearLayout rooms = box(bottom, true);
     int index = keys.indexOf(k);
     if (keys.size() > 1) arrow(rooms, "‹", keys, index, -1);
-    TextView name = label(rooms, empty ? "Your home" : title(k), compact ? 23 : 29, Color.WHITE);
+    TextView name = label(rooms, empty ? "Your home" : title(k), compact ? 21 : 25, INK);
     name.setTypeface(Typeface.DEFAULT);
     name.setGravity(17);
     name.setMaxLines(1);
@@ -472,7 +506,7 @@ public class MainActivity extends Activity {
       dots.setGravity(17);
       for (int i = 0; i < keys.size() && keys.size() <= 14; i++) {
         View dot = new View(this);
-        dot.setBackground(fill(index == i ? 0xffffb68f : 0x66ffffff, 4));
+        dot.setBackground(fill(index == i ? GOLD : (dark ? 0x66ffffff : 0x55452638), 4));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(7), dp(7));
         p.setMargins(dp(4), dp(4), dp(4), dp(4));
         dots.addView(dot, p);
@@ -491,7 +525,6 @@ public class MainActivity extends Activity {
             dark
                 ? new int[] {PANEL, 0xff23101e, 0xff301927}
                 : new int[] {PANEL, 0xfffffaf8, 0xfffff4ef});
-    panel.setCornerRadius(dp(30));
     l.setBackground(panel);
     if (empty) {
       label(l, "Add your first fixture", 24, INK);
@@ -524,7 +557,8 @@ public class MainActivity extends Activity {
       t.setBackground(null);
       t.setTypeface(Typeface.DEFAULT);
       t.setTextSize(compact ? 14 : 16);
-      t.setTextColor(MINT);
+      t.setTextColor(INK);
+      t.setCompoundDrawablePadding(dp(4));
       t.setCompoundDrawables(
           null, icon(s.toLowerCase(Locale.ROOT), compact ? 23 : 29, on ? GOLD : MINT), null, null);
       t.setSelected(on);
@@ -538,7 +572,7 @@ public class MainActivity extends Activity {
     LinearLayout light = box(l, true);
     LinearLayout desc = box(null, false);
     light.addView(desc, new LinearLayout.LayoutParams(0, -2, 1));
-    TextView powerName = label(desc, "Light", 18, INK);
+    TextView powerName = heading(desc, "Light", "lamp");
     powerName.setPadding(dp(4), dp(8), 0, 0);
     Boolean current = powerState(k);
     estimate =
@@ -549,11 +583,11 @@ public class MainActivity extends Activity {
                 : current ? "Est. on" : "Est. off",
             12,
             MUTED);
-    estimate.setPadding(dp(4), 0, 0, dp(8));
+    estimate.setPadding(dp(42), 0, 0, dp(8));
     desc.setContentDescription("Correct light estimate");
     desc.setOnClickListener(v -> correct(k));
     lightSwitch(light, k);
-    light.addView(new View(this), dp(14), dp(1));
+    light.addView(new View(this), dp(4), dp(1));
     powerIcon(light, "Fan + light off", () -> extra(k, 111, 0));
     if (correcting) correction(l, k);
     slider(l, k, "Warmth", 50, 0);
@@ -571,7 +605,8 @@ public class MainActivity extends Activity {
     heading(speedTitle, "Fan speed", "fan")
         .setLayoutParams(new LinearLayout.LayoutParams(0, dp(49), 1));
     countdown = label(speedTitle, fanDetail(k), 13, MINT);
-    countdown.setMaxWidth(dp(152));
+    countdown.setMaxWidth(Math.min(dp(152), Math.max(dp(96), paneWidth - dp(180))));
+    countdown.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
     int max = maxSpeed(k);
     TextView readout = countdown;
     fanSlider =
@@ -597,7 +632,9 @@ public class MainActivity extends Activity {
               for (String id : targets(k)) edit.remove(id + "ramp");
               edit.apply();
             });
-    l.addView(fanSlider, new LinearLayout.LayoutParams(-1, dp(49)));
+    LinearLayout.LayoutParams rail = new LinearLayout.LayoutParams(-1, dp(49));
+    rail.setMargins(dp(3), 0, dp(3), dp(4));
+    l.addView(fanSlider, rail);
     optionalControl(l, k, "osc", "Oscillation");
     boolean showModes = split && height >= dp(740);
     LinearLayout pair = box(l, true);
@@ -776,9 +813,11 @@ public class MainActivity extends Activity {
   }
 
   void arrow(LinearLayout row, String s, List<String> keys, int i, int dir) {
-    TextView t = label(row, s, 32, Color.WHITE);
+    TextView t = label(row, s, 30, INK);
+    t.setPadding(0, 0, 0, dp(3));
     t.setGravity(17);
-    t.setWidth(dp(60));
+    t.setWidth(dp(48));
+    t.setHeight(dp(48));
     t.setContentDescription(dir < 0 ? "Previous room" : "Next room");
     t.setOnClickListener(v -> changeRoom(keys, i, dir));
   }
@@ -892,7 +931,9 @@ public class MainActivity extends Activity {
         new GradientDrawable(
             GradientDrawable.Orientation.LEFT_RIGHT,
             min == 0
-                ? new int[] {0xffc5e1ff, 0xffffcd70, 0xff8b6074}
+                ? dark
+                    ? new int[] {0xffb5d8ff, 0xffffe5aa, 0xfff39965}
+                    : new int[] {0xff729fcc, 0xffedc279, 0xffcb5a24}
                 : new int[] {0xff50394e, 0xff50394e});
     track.setCornerRadius(dp(8));
     LayerDrawable layers =
@@ -915,6 +956,7 @@ public class MainActivity extends Activity {
     TextView warmer = hold(trackRow, "+", k, 24);
     for (TextView button : new TextView[] {cooler, warmer}) {
       button.setContentDescription(button == cooler ? "Cooler" : "Warmer");
+      button.setPadding(0, 0, 0, 0);
       button.setTextSize(22);
       button.setTextColor(button == cooler ? (dark ? 0xffc5e1ff : 0xff385b86) : GOLD);
       button.setBackgroundColor(0);
@@ -1981,7 +2023,7 @@ public class MainActivity extends Activity {
       int c = active ? GOLD : MUTED;
       t.setTextColor(c);
       t.setAlpha(t.isEnabled() ? 1 : .4f);
-      t.setBackground(active ? fill((dark ? 0xff452835 : 0xffffe4d6), 16) : null);
+      t.setBackground(active ? fill(dark ? 0xff452835 : 0xffffe4d6, 16) : null);
       t.setCompoundDrawables(null, icon(icons[i], 22, c), null, null);
       t.setCompoundDrawablePadding(dp(3));
     }
@@ -2035,6 +2077,10 @@ public class MainActivity extends Activity {
     t.setTextColor(GOLD);
     t.setBackgroundColor(0);
     t.setTextSize(14);
+    if (l.getOrientation() == LinearLayout.HORIZONTAL) {
+      t.setMinWidth(dp(56));
+      t.setLayoutParams(new LinearLayout.LayoutParams(-2, -2));
+    }
   }
 
   void takePhoto(String k) {
@@ -2419,7 +2465,9 @@ public class MainActivity extends Activity {
     sw.setChecked(Boolean.TRUE.equals(current));
     sw.setSwitchMinWidth(dp(60));
     sw.setMinHeight(dp(48));
-    sw.setMinWidth(dp(56));
+    sw.setMinWidth(dp(60));
+    sw.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+    sw.setPadding(0, 0, 0, 0);
     // Keep the inset inside the thumb bounds. Switch subtracts drawable padding
     // when measuring the thumb, which otherwise leaves it flush with the track.
     int diameter = dp(30);
@@ -2473,7 +2521,9 @@ public class MainActivity extends Activity {
             new int[][] {new int[] {android.R.attr.state_checked}, new int[] {}},
             new int[] {GOLD, (dark ? 0xff735971 : 0xff94828c)}));
     sw.setOnCheckedChangeListener((v, on) -> power(k, on));
-    row.addView(sw);
+    LinearLayout.LayoutParams toggleBounds = new LinearLayout.LayoutParams(dp(60), dp(48));
+    toggleBounds.setMarginEnd(dp(3));
+    row.addView(sw, toggleBounds);
   }
 
   void correction(LinearLayout l, String k) {
@@ -2637,13 +2687,14 @@ public class MainActivity extends Activity {
               () -> applyScene(k, s));
       preset.setSelected(s.equals(prefs.getString(k + "scene", "")));
       preset.setBackground(null);
+      preset.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
       if (s.equals("Night") || s.equals("Relax") || s.equals("Focus")) {
         preset.setCompoundDrawables(
             icon(s.toLowerCase(Locale.ROOT), 24, preset.isSelected() ? GOLD : MINT),
             null,
             null,
             null);
-        preset.setCompoundDrawablePadding(dp(6));
+        preset.setCompoundDrawablePadding(dp(12));
       } else if (preset.isSelected()) preset.setTextColor(GOLD);
       small(row, "Edit", () -> editScene(s));
       if (s.startsWith("#"))

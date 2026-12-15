@@ -112,7 +112,7 @@ final class FanSpeedSlider extends View {
     paint.setShader(glass);
     c.drawRoundRect(-half, -height, half, height, 14 * dp, 14 * dp, paint);
     paint.setShader(null);
-    paint.setColor(0xfffbefff);
+    paint.setColor(dark ? 0xfffbefff : 0xff754681);
     paint.setStyle(Paint.Style.STROKE);
     paint.setStrokeWidth(dp * .8f);
     c.drawRoundRect(-half, -height, half, height, 14 * dp, 14 * dp, paint);
