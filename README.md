@@ -1,6 +1,6 @@
 # FanPilot
 
-Install the highest numbered FanPilot APK from [the private phone release](https://github.com/shalakolee/DeskPilot/releases/tag/fanpilot-current) on Android 12 or newer. Keep FanLamp Pro installed until each fixture works. Allow Nearby devices and enable Bluetooth. Retry your first action after granting permission.
+Install the highest numbered FanPilot APK from [the private phone release](https://github.com/shalakolee/DeskPilot/tree/fanpilot/downloads) on Android 12 or newer. Keep FanLamp Pro installed until each fixture works. Allow Nearby devices and enable Bluetooth. Retry your first action after granting permission.
 
 ## Bring over fixtures
 
@@ -24,6 +24,6 @@ javac -d build/test app/src/main/java/com/fanpilot/control/{Protocol,Importer}.j
 java -cp build/test com.fanpilot.control.Check
 ```
 
-For releases restore key.p12 and password to ~/.fanpilot with owner-only permissions. Never commit either. Increase versionCode and versionName, commit to the fanpilot branch, then run ./publish.sh with GitHub release access. The script verifies the original certificate and adds a numbered asset to the fanpilot-current prerelease. Keep DeskPilot's main branch and latest release independent.
+For releases restore key.p12 and password to ~/.fanpilot with owner-only permissions. Never commit either. Increase versionCode and versionName, commit to the fanpilot branch, then run ./publish.sh with GitHub push access. The script verifies the original certificate and adds a numbered APK to the downloads folder. Keep DeskPilot's main branch and latest release independent.
 
 The updater is adapted from DeskPilot under GPLv3. Protocol implementation and reference vectors are based on [ha-ble-adv](https://github.com/NicoIIT/ha-ble-adv) under the MIT license in NOTICE.

@@ -21,7 +21,7 @@ final class Updater {
   final android.content.SharedPreferences p;
   boolean checking;
   static final String API =
-      "https://api.github.com/repos/shalakolee/DeskPilot/releases/tags/fanpilot-current";
+      "https://api.github.com/repos/shalakolee/DeskPilot/contents/downloads?ref=fanpilot";
   static final String KEY = "fanpilot_update_token";
 
   Updater(MainActivity a) {
@@ -150,13 +150,12 @@ final class Updater {
               try {
                 String t = token();
                 HttpURLConnection c = request(API, t, "application/vnd.github+json");
-                JSONObject release;
+                JSONArray assets;
                 try (InputStream in = c.getInputStream()) {
-                  release = new JSONObject(readText(in));
+                  assets = new JSONArray(readText(in));
                 } finally {
                   c.disconnect();
                 }
-                JSONArray assets = release.getJSONArray("assets");
                 String asset = null;
                 long ver = 0;
                 for (int i = 0; i < assets.length(); i++) {
@@ -216,9 +215,9 @@ final class Updater {
                   apk = new File(a.getCacheDir(), "fanpilot-update.apk");
               try {
                 if (!url.startsWith(
-                    "https://api.github.com/repos/shalakolee/DeskPilot/releases/assets/"))
+                    "https://api.github.com/repos/shalakolee/DeskPilot/contents/downloads/FanPilot-"))
                   throw new IOException("Unexpected asset URL");
-                HttpURLConnection c = request(url, token(), "application/octet-stream");
+                HttpURLConnection c = request(url, token(), "application/vnd.github.raw+json");
                 try (InputStream in = c.getInputStream();
                     OutputStream out = new FileOutputStream(tmp)) {
                   byte[] b = new byte[8192];
