@@ -227,60 +227,6 @@ public class GroupTest {
     assertNotNull(results.get(2));
   }
 
-  static void hci(
-      java.io.DataOutputStream d, String k, int cmd, long time, int flags, boolean extended)
-      throws Exception {
-    byte[] b = Protocol.packet(k, 42, 88, cmd, 0, 0, 0);
-    int n = extended ? 39 : 36;
-    d.writeInt(n);
-    d.writeInt(n);
-    d.writeInt(flags);
-    d.writeInt(0);
-    d.writeLong(time);
-    d.writeByte(1);
-    d.writeByte(extended ? 0x37 : 8);
-    d.writeByte(0x20);
-    d.writeByte(n - 4);
-    if (extended) d.write(new byte[] {1, 3, 0});
-    d.write(new byte[] {31, 2, 1, 25, 27, 3});
-    d.write(b);
-  }
-
-  @Test
-  public void copyOnlyOutgoingMatchingCommands() throws Exception {
-    String modern = "3-D2135C22-02-208000",
-        old = "1-003D5022-02-000000",
-        other = "2-D2135C22-04-108000";
-    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-    java.io.DataOutputStream d = new java.io.DataOutputStream(out);
-    d.writeLong(0x6274736e6f6f7000L);
-    d.writeInt(1);
-    d.writeInt(1002);
-    hci(d, other, 17, 10000, 2, false);
-    hci(d, other, 16, 20000, 3, false);
-    hci(d, modern, 17, 30000, 2, true);
-    hci(d, old, 17, 40000, 2, false);
-    hci(d, modern, 16, 3030000, 2, true);
-    hci(d, old, 16, 3040000, 2, false);
-    hci(d, other, 16, 50000000, 2, false);
-    Set<String> expected = new HashSet<>(Arrays.asList(modern, old));
-    assertEquals(
-        expected, Importer.read(new java.io.ByteArrayInputStream(out.toByteArray()), true));
-    java.io.ByteArrayOutputStream data = new java.io.ByteArrayOutputStream();
-    try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(data)) {
-      z.putNextEntry(new java.util.zip.ZipEntry("FS/logs/btsnoop_hci.log"));
-      z.write(out.toByteArray());
-    }
-    assertEquals(
-        expected, Importer.read(new java.io.ByteArrayInputStream(data.toByteArray()), true));
-    assertArrayEquals(
-        bytes("F0082080B8CCE122C6F2D3A7674DA49F67EFAF0D5B8B532B00FD"),
-        Remote.testPacket("R:" + modern, 184, 0x2b53, Remote.SET_LOW));
-    assertArrayEquals(
-        bytes("77F8B65F2B5E00FC31515CFED290BC0AAEFCF799F46FF9F51C9A"),
-        Remote.testPacket("R:" + old, 169, 0x005c, Remote.SET_LOW));
-  }
-
   @Test
   public void guidedLearningKeepsRoomsSeparate() throws Exception {
     String ref = "M:3-D2135C22-02-208000:1-00135022-02-000000";
@@ -335,5 +281,55 @@ public class GroupTest {
     assertTrue(Remote.guided(r.confirmed, null, "").contains("R:3-02227574-00-208000"));
     assertEquals("R:1-00227074-00-000000", Remote.guided(r.confirmed, null, "R:1-000000").get(0));
     assertThrows(IllegalArgumentException.class, () -> Protocol.packet(k, 2, 3, 40, 0, 0, 0));
+  }
+
+  @Test
+  public void extraHandsetCommands() throws Exception {
+    String v1 = "1-003D5022-02-000000", v3 = "3-D2135C22-02-208000";
+    assertArrayEquals(
+        bytes("77F8B65F2B5E00FC315152FED216240AC5FC422CF4DAA0DBD7A0"),
+        Protocol.packet(v1, 127, 241, 65, 120, 0, 0));
+    assertArrayEquals(
+        bytes("F0082080B8FAE122C6F2D3A7672DA49F1FF6B6FDE08B532BD797"),
+        Protocol.packet(v3, 142, 0x2b53, 65, 120, 0, 0));
+    assertArrayEquals(
+        bytes("77F8B65F2B5E00FC315170FED288240AE5FC731DF4EB32FD0A4A"),
+        Protocol.packet(v1, 123, 125, 21, 1, 0, 0));
+    assertArrayEquals(
+        bytes("77F8B65F2B5E00FC315114FED248240A63FCC9A7F451FFF3EA45"),
+        Protocol.packet(v1, 26, 32, 51, 2, 0, 0));
+    assertArrayEquals(
+        bytes("F0082080B8E6E122C6F2D3A76703A49F67F6B662B98B532B42ED"),
+        Protocol.packet(v3, 146, 0x2b53, 111, 0, 0, 0));
+  }
+
+  @Test
+  public void estimatesStayScopedAndIgnoreRepeats() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    String id = "R:3-02227574-00-208000",
+        source = "R:3-02227574-00-100056",
+        other = "R:1-00008023-00-FFF000";
+    a.saveFixture(id, "Office");
+    a.saveFixture(other, "Bedroom");
+    a.radio.observe(source, 9 << 24, 10);
+    a.radio.observe(source, 0x21140000, 20);
+    a.radio.observe(source, 0x21140000, 40);
+    assertEquals(95, a.prefs.getInt(id + "Brightness", 0));
+    assertTrue(a.lightSummary(id).endsWith("Unknown"));
+    a.mark(id, false);
+    a.radio.observe(source, 16 << 24, 1000);
+    a.radio.observe(source, 16 << 24, 1200);
+    assertEquals(Boolean.TRUE, a.lights.get(id));
+    assertNull(a.lights.get(other));
+    a.radio.observe(other, 17 << 24, 1500);
+    assertTrue(a.lightSummary(MainActivity.ALL).contains("1 on · 1 off"));
+    a.radio.observe(other, (50 << 24) | (5 << 8), 1600);
+    assertEquals(5, a.prefs.getInt(other + "speed", 0));
+    a.radio.observe(id, 111 << 24, 1800);
+    assertTrue(a.lightSummary(MainActivity.ALL).endsWith("Off"));
+    a.forget(id);
+    assertFalse(a.lights.containsKey(id));
+    a.onStop();
+    assertTrue(a.lights.isEmpty());
   }
 }

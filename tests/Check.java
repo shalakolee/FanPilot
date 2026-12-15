@@ -1,8 +1,6 @@
 package com.fanpilot.control;
 
-import java.io.*;
 import java.util.*;
-import java.util.zip.*;
 
 public class Check {
   static void check(String profile, int tx, int seed, String bytes) throws Exception {
@@ -27,16 +25,6 @@ public class Check {
         if (!k.equals(Protocol.decode(Protocol.packet(k, s, s * 255, 49, 32, 3, 0))))
           throw new AssertionError();
       }
-    ByteArrayOutputStream out = new ByteArrayOutputStream();
-    String k = "3-D2135C22-02-208000";
-    try (ZipOutputStream zip = new ZipOutputStream(out)) {
-      zip.putNextEntry(new ZipEntry("FS/data/misc/bluetooth/logs/btsnoop_hci.log"));
-      zip.write(new byte[65530]);
-      zip.write(Protocol.packet(k, 1, 987, 16, 0, 0, 0));
-      zip.write(Protocol.packet(k, 2, 988, 17, 0, 0, 0));
-    }
-    if (!Importer.read(new ByteArrayInputStream(out.toByteArray())).equals(Set.of(k)))
-      throw new AssertionError();
-    System.out.println("Protocol and import OK");
+    System.out.println("Protocol OK");
   }
 }

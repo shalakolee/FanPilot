@@ -16,7 +16,12 @@ class Radio {
     final byte[] bytes;
     final boolean service;
 
-    Frame(String key, byte[] bytes) {
+    final String target;
+    final int command;
+
+    Frame(String key, byte[] bytes, String target, int command) {
+      this.target = target;
+      this.command = command;
       this.bytes = bytes;
       service = key.startsWith("S:");
     }
@@ -91,7 +96,8 @@ class Radio {
       List<Frame> packets = new ArrayList<>();
       for (String format : Protocol.formats(key))
         packets.add(
-            new Frame(format, Protocol.packet(format, ++tx, rng.nextInt(65526), cmd, a, x, y)));
+            new Frame(
+                format, Protocol.packet(format, ++tx, rng.nextInt(65526), cmd, a, x, y), key, cmd));
       queue.addAll(packets);
       next();
     } catch (Exception e) {
@@ -139,7 +145,7 @@ class Radio {
       }
       byte[] b = Remote.testPacket(key, ++tx, rng.nextInt(65526), direction);
       testResult = result;
-      queue.add(new Frame(key, b));
+      queue.add(new Frame(key, b, null, 0));
       next();
     } catch (Exception e) {
       testResult = null;
@@ -182,6 +188,8 @@ class Radio {
         new AdvertiseCallback() {
           public void onStartSuccess(AdvertiseSettings settings) {
             if (this != current) return;
+            if (b.target != null && (b.command == 16 || b.command == 17 || b.command == 111))
+              app.updateLight(b.target, b.command == 16);
             if (pairDone != null) pairedBroadcast = true;
             app.status.setText(
                 queue.isEmpty()
@@ -263,6 +271,12 @@ class Radio {
                     : "On another phone, use FanLamp Pro to turn on each light. FanPilot will"
                         + " identify the commands automatically for 30 seconds. Idle lamps don’t"
                         + " broadcast.")
+            .setNeutralButton(
+                handset ? null : "Wall switch",
+                (d, w) -> {
+                  stopScan();
+                  app.add();
+                })
             .setPositiveButton(handset ? null : "Finish", (d, w) -> finishScan())
             .setNegativeButton("Cancel", (d, w) -> stopScan())
             .setOnCancelListener(d -> stopScan())
@@ -337,7 +351,13 @@ class Radio {
   }
 
   boolean collect(byte[] bytes) throws Exception {
-    Set<String> found = Importer.read(new java.io.ByteArrayInputStream(bytes));
+    Set<String> found = new LinkedHashSet<>();
+    for (int i = 0; i + 26 <= bytes.length; i++) {
+      if ((bytes[i] == -16 && bytes[i + 1] == 8) || (bytes[i] == 119 && bytes[i + 1] == -8)) {
+        String k = Protocol.decode(Arrays.copyOfRange(bytes, i, i + 26));
+        if (k != null && Remote.appFormat(k)) found.add(k);
+      }
+    }
     if (found.isEmpty() || detected.size() >= 128) return false;
     found.removeAll(app.knownSignals());
     return detected.addAll(found);
@@ -348,14 +368,111 @@ class Radio {
     if (detected.isEmpty()) {
       app.confirm(
           "No new signals",
-          "A phone usually can’t hear its own commands. If you have only this phone, import a"
-              + " Bluetooth log or try automatic pairing.",
+          "Idle lamps do not broadcast. You can pair automatically using the wall switch.",
           "Pair automatically",
           app::add);
     } else app.choose(detected);
   }
 
+  boolean watching;
+  final Map<String, Long> lastPress = new HashMap<>();
+
+  void watch() {
+    stopScan();
+    if (!ready(true)) return;
+    scan =
+        new ScanCallback() {
+          public void onScanResult(int type, ScanResult result) {
+            if (this != scan || result.getScanRecord() == null) return;
+            try {
+              Remote r = new Remote();
+              r.accept(result.getScanRecord().getBytes());
+              for (Map.Entry<String, Integer> e : r.first.entrySet())
+                observe(e.getKey(), e.getValue(), SystemClock.elapsedRealtime());
+            } catch (Exception ignored) {
+            }
+          }
+
+          public void onScanFailed(int error) {
+            if (this == scan) {
+              stopScan();
+              app.render();
+              app.note("Remote listening failed (" + error + ")");
+            }
+          }
+        };
+    try {
+      scanner.startScan(
+          null,
+          new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_BALANCED).build(),
+          scan);
+      watching = true;
+      app.render();
+    } catch (Exception e) {
+      stopScan();
+      app.note("Couldn’t listen for remote commands");
+    }
+  }
+
+  void observe(String source, int button, long now) {
+    int cmd = button >>> 24;
+    int parameter = (button >>> 16) & 255;
+    boolean step =
+        cmd >= 4 && cmd <= 7
+            || cmd == 33
+                && (parameter == 20 || parameter == 40 || parameter == 24 || parameter == 36);
+    if (!step && cmd != 16 && cmd != 17 && cmd != 9 && cmd != 111 && cmd != 49 && cmd != 50) return;
+    for (String id : app.devices()) {
+      boolean match =
+          app.prefs.getStringSet(id + "handsets", Collections.emptySet()).contains(source);
+      if (!match
+          && (!Remote.learned(id)
+              || !Remote.guided(Collections.singleton(source), null, Remote.style(id))
+                  .contains(id))) continue;
+      if (step) {
+        String repeat = id + "/" + button;
+        Long last = lastPress.put(repeat, now);
+        if (last != null && now - last < 450) continue;
+        boolean brightness =
+            cmd == 4 || cmd == 5 || cmd == 33 && (parameter == 20 || parameter == 40);
+        boolean increase =
+            cmd == 4 || cmd == 6 || cmd == 33 && (parameter == 20 || parameter == 36);
+        String setting = id + (brightness ? "Brightness" : "Warmth");
+        int value = app.prefs.getInt(setting, brightness ? 85 : 50) + (increase ? 10 : -10);
+        app.prefs
+            .edit()
+            .putInt(setting, Math.max(brightness ? 1 : 0, Math.min(100, value)))
+            .remove(id + "scene")
+            .apply();
+        if (id.equals(app.selected)) app.render();
+        continue;
+      }
+      boolean toggle =
+          cmd == 9
+              || ((cmd == 16 || cmd == 17)
+                  && !source.endsWith("FFF000")
+                  && !source.endsWith("FFF001"));
+      if (toggle) {
+        Long last = lastPress.put(id, now);
+        if (last != null && now - last < 650) continue;
+        Boolean old = app.lights.get(id);
+        app.updateLight(id, old == null ? null : !old);
+        if (old == null) app.status.setText("Toggle heard · tap Unknown to set the starting state");
+      } else if (cmd == 16 || cmd == 17 || cmd == 111) app.updateLight(id, cmd == 16);
+      if (cmd == 49 || cmd == 50 || cmd == 111) {
+        int level = cmd == 111 ? 0 : (button >>> 8) & 255;
+        if (level <= app.maxSpeed(id) && app.prefs.getInt(id + "speed", -1) != level) {
+          app.prefs.edit().putInt(id + "speed", level).remove(id + "scene").apply();
+          if (id.equals(app.selected)) app.render();
+        }
+      }
+    }
+  }
+
   void stopScan() {
+    boolean wasWatching = watching;
+    watching = false;
+    lastPress.clear();
     if (discovery != null) {
       discovery.dismiss();
       discovery = null;
@@ -366,7 +483,8 @@ class Radio {
       } catch (Exception ignored) {
       }
       scan = null;
-      app.status.setText("Bluetooth  ·  One-way control");
+      if (wasWatching) app.render();
+      else app.status.setText("Bluetooth  ·  One-way control");
     }
   }
 
