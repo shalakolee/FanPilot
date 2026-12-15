@@ -19,7 +19,9 @@ final class FeedbackStudy {
   }
 
   static class Source {
-    boolean idle, connectable;
+    boolean idle, connectable, baseline, control;
+    byte[] firstData;
+    int peak = -128;
     int mask;
     final int[] first = {-1, -1, -1, -1};
     final Map<Integer, byte[]> samples = new HashMap<>();
@@ -76,12 +78,20 @@ final class FeedbackStudy {
   }
 
   void accept(long ms, String source, byte[] data, boolean connectable) {
+    accept(ms, source, data, connectable, -128);
+  }
+
+  boolean compareRestarts;
+
+  void accept(long ms, String source, byte[] data, boolean connectable, int rssi) {
     if (ms < start || data == null || source == null) return;
     int trial = -1;
     for (int i = 0; i < events.length; i++) {
       if (events[i] > 0 && ms >= events[i] && ms - events[i] < (wall ? 10000 : WINDOW)) trial = i;
     }
-    if (trial < 0 && ms >= start + BASELINE) return;
+    if (trial < 0
+        && ms >= start + BASELINE
+        && !(compareRestarts && (events[0] == 0 || ms < events[0]))) return;
     if (echo(data)) {
       ignored++;
       return;
@@ -91,9 +101,18 @@ final class FeedbackStudy {
       return;
     }
     packets++;
-    sources
-        .computeIfAbsent(source, k -> new Source())
-        .record(trial, trial < 0 ? 0 : (int) (ms - events[trial]), data, connectable);
+    Source x = sources.computeIfAbsent(source, k -> new Source());
+    if (compareRestarts) {
+      if (ms < start + BASELINE) x.baseline = true;
+      else if (trial < 0 && ms < start + BASELINE + 10000) x.control = true;
+      if (trial == 0) {
+        if (rssi <= 20) x.peak = Math.max(x.peak, rssi);
+        if ((x.first[0] < 0 || ms - events[0] < x.first[0])
+            && data.length > 0
+            && data.length <= 1650) x.firstData = data.clone();
+      }
+    }
+    x.record(trial, trial < 0 ? 0 : (int) (ms - events[trial]), data, connectable);
   }
 
   String report() {
@@ -160,9 +179,9 @@ final class FeedbackStudy {
             ? "Android may have filtered or missed broadcasts."
             : wall
                 ? "A new signal could belong to another device. Repeat with only this fixture"
-                      + " changing."
+                    + " changing."
                 : "A burst counts when a source appears in at least 3 of 4 trials and was absent"
-                      + " during baseline. Alternating data means a byte followed both A/B cycles.")
+                    + " during baseline. Alternating data means a byte followed both A/B cycles.")
         + "\n\n"
         + "Timing and data matches are clues only. They cannot confirm the source, receipt or live"
         + " status. Silence cannot rule out other feedback channels.";

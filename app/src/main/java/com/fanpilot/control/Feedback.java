@@ -16,6 +16,7 @@ final class Feedback {
     "Light · Off / On", "Brightness · 25% / 75%", "Fan · Speed 1 / Off", "Wall power"
   };
   FeedbackStudy study;
+  final RestartComparison restarts = new RestartComparison();
   BluetoothLeScanner scanner;
   ScanCallback callback;
   Radio tx;
@@ -66,6 +67,12 @@ final class Feedback {
       ui.section(card, modes[mode]);
       ui.status = ui.hint(card, result);
       ui.status.setTextIsSelectable(true);
+      if (mode == 3) {
+        ui.hint(
+            card,
+            "Switch off at the wall before repeating. Only the last three completed runs count.");
+        ui.action(card, "Repeat power-up", CHIP, () -> request(3));
+      }
       ui.action(
           card,
           "Copy report",
@@ -74,7 +81,7 @@ final class Feedback {
             ui.getSystemService(ClipboardManager.class)
                 .setPrimaryClip(
                     ClipData.newPlainText(
-                        "FanPilot", "FanPilot 2.1 · " + modes[mode] + "\n" + result));
+                        "FanPilot", "FanPilot 2.2 · " + modes[mode] + "\n" + result));
             Toast.makeText(ui, "Report copied", Toast.LENGTH_SHORT).show();
           });
       ui.small(
@@ -105,10 +112,13 @@ final class Feedback {
       ui.section(card, "Wall power");
       ui.hint(
           card,
-          "Switch the fixture off at the wall first. Wait for the prompt to switch it back on. This"
-              + " test sends no commands.");
+          "Switch off at the wall. Keep it off through 15 seconds of listening and a 10-second"
+              + " control. Wait for the prompt to restore power. This test sends no commands.");
       ui.action(card, "Listen for power-up", CHIP, () -> request(3));
-      ui.hint(card, "Reports contain counts only. No device addresses or raw signals are saved.");
+      ui.hint(
+          card,
+          "Repeat three times here. Leaving diagnostics clears the comparison. Reports omit device"
+              + " addresses and raw signals.");
     }
     if (study == null) ui.small(ui.root, "Back to settings", () -> ui.go(SETTINGS));
   }
@@ -132,6 +142,7 @@ final class Feedback {
     trial = 0;
     waiting = false;
     study = new FeedbackStudy(now(), m == 3);
+    study.compareRestarts = m == 3;
     scanner = ui.radio.scanner;
     callback =
         new ScanCallback() {
@@ -146,7 +157,8 @@ final class Feedback {
                   r.getTimestampNanos() / 1000000L,
                   r.getDevice().getAddress(),
                   r.getScanRecord().getBytes(),
-                  r.isConnectable());
+                  r.isConnectable(),
+                  r.getRssi());
             } catch (SecurityException e) {
               finish("Bluetooth permission lost.");
             }
@@ -206,9 +218,14 @@ final class Feedback {
             sendTrial();
             return;
           }
-          waiting = true;
-          stage("Tap just before switching on", 60000, this::cancel);
-          refresh();
+          stage(
+              "Keep power off · control",
+              10000,
+              () -> {
+                waiting = true;
+                stage("Tap just before switching on", 60000, this::cancel);
+                refresh();
+              });
         });
     refresh();
     tick();
@@ -266,7 +283,12 @@ final class Feedback {
   }
 
   void complete() {
-    finish(enabled() ? study.report() : "Bluetooth unavailable. Test interrupted.");
+    if (!enabled()) {
+      finish("Bluetooth unavailable. Test interrupted.");
+      return;
+    }
+    String summary = mode == 3 ? restarts.add(study) + "\n\n" : restarts.compareCommand(study);
+    finish(summary + study.report());
   }
 
   void cancel() {

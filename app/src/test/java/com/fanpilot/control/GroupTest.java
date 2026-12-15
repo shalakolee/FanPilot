@@ -554,4 +554,56 @@ public class GroupTest {
     assertNull(a.feedback);
     assertNotNull(find(a.root, "Rename"));
   }
+
+  FeedbackStudy restart(int n) {
+    FeedbackStudy s = new FeedbackStudy(100, true);
+    s.compareRestarts = true;
+    s.events[0] = 27000;
+    byte[] payload = {4, -1, 1, 2, (byte) n};
+    s.accept(400, "quiet", payload, false);
+    s.accept(18000, "control", payload, false);
+    s.accept(26999, "waiting", payload, false);
+    s.accept(27001, "control", payload, true);
+    s.accept(27002, "waiting", payload, false);
+    s.accept(27250, "private-source", payload, true, -63);
+    s.accept(27300, "private-source", payload, true, -57);
+    s.accept(27400, "random-" + n, payload, false);
+    return s;
+  }
+
+  @Test
+  public void restartControlAndPrivacy() {
+    RestartComparison c = new RestartComparison();
+    c.add(restart(1));
+    c.add(restart(2));
+    String text = c.add(restart(3));
+    assertTrue(text.contains("3 of 3"));
+    assertEquals(1, c.common().size());
+    assertTrue(text.contains("1 / 2"));
+    assertTrue(text.contains("250 ms · -57 dBm"));
+    assertTrue(text.contains("fields match"));
+    assertFalse(text.contains("private-source"));
+    FeedbackStudy commands = new FeedbackStudy(5, false);
+    for (int i = 0; i < 4; i++) {
+      commands.events[i] = 16000 + i * 4000;
+      commands.accept(commands.events[i] + 1, "private-source", new byte[] {(byte) (i % 2)}, false);
+    }
+    assertTrue(c.compareCommand(commands).contains("With alternating data · 1"));
+  }
+
+  @Test
+  public void restartWindowAndNoisyRuns() {
+    RestartComparison c = new RestartComparison();
+    FeedbackStudy s = restart(1);
+    s.accept(200, "private-source", new byte[] {0}, true);
+    c.add(s);
+    c.add(restart(2));
+    c.add(restart(3));
+    assertTrue(c.common().isEmpty());
+    c.add(new FeedbackStudy(10, true));
+    assertTrue(c.common().isEmpty());
+    c.add(restart(4));
+    assertEquals(1, c.common().size());
+    assertEquals(3, c.runs.size());
+  }
 }
