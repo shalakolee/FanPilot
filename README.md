@@ -1,2 +1,41 @@
 # FanPilot
-Android Bluetooth ceiling fan and light controller
+
+Install the highest numbered FanPilot APK from [the private phone release](https://github.com/shalakolee/FanPilot/tree/main/downloads) on Android 12 or newer. Keep FanLamp Pro installed until each fixture works. Allow Nearby devices and enable Bluetooth. Retry your first action after granting permission.
+
+![Setup and sample group controls](preview.png)
+
+## Room controls and groups
+
+If you have build 1, install build 2 over it once and configure updates for this repository. The package and signing identity are unchanged. The old update token is not used. You can revoke it if no other app needs it.
+
+* Tap **Groups** or the room name to switch targets. Choose **Create group**, enter a name, select fixtures and save. **All devices** appears with two or more fixtures and includes future additions. Edit or delete a saved group from the gear menu. A fixture can belong to several groups.
+* Drag the illuminated arc to set brightness. Release to broadcast. Use the warmth slider for the color mix. Tap the word **Light** to send an explicit on or off command even when the switch is out of sync.
+* Hold **Night**, **Relax** or **Focus** to save the current brightness and warmth and select a fan speed, stop, or leave it unchanged. Tap a scene to turn on the light and apply it. Each group and each fixture has its own scenes.
+* Choose a local room photo from the gear menu. The default image is illustrative.
+* A group uses six speed steps. A three-speed fan maps steps 1–2, 3–4 and 5–6 to low, medium and high. Each receiver gets its own broadcast. Keep the app open and nearby until the queue finishes. Large groups take longer. Group settings show your last selection for that group. Individual actions or external remotes can change the actual state.
+
+## Bring over fixtures
+
+* **Two phones** — Open FanPilot on the new phone, choose Learn from another phone, and press Light on in FanLamp Pro on the original phone. Select the detected profile, test it and use Edit fixture to rename it. Repeat for each lamp. A phone generally cannot hear its own Bluetooth advertisements.
+* **One phone** — Choose Import from this phone. Enable full Bluetooth HCI snoop logging in Android Developer options, restart Bluetooth and operate each fixture once in FanLamp Pro. Take a full bug report and save it locally. Turn logging off and restart Bluetooth. Choose the ZIP or its btsnoop_hci.log file in FanPilot. Keep these sensitive files private and delete them afterward. Some Android builds omit the log. The importer checks for compatible packets and may find multiple versions of one controller or nearby controllers. Only select your own. Names must be entered manually.
+* **Direct pairing** — Try v3 first, then v2 or v1 if necessary. Pair only one fixture at a time, immediately after switching wall power on. Pairing may replace an existing remote. Retry via Edit fixture. Removing a profile only clears the local entry.
+
+The main light has brightness, warmth and three presets. Set three or six fan speeds in Edit fixture. Broadcasts have no acknowledgement. Stay in range and keep the app open until commands finish. Support depends on the fixture and Android Bluetooth advertising hardware.
+
+## Private updates
+
+Open Updates → Set up automatic checks. Enter a fine-grained GitHub token limited to the FanPilot repository with read-only Contents permission. The token is encrypted with Android Keystore. The app checks at launch and offers newer builds. It verifies package name, version and signing identity. Android requires installation approval. Replace expired tokens under Updates.
+
+## Development
+
+Use Java 17, Gradle 8.11.1 and Android SDK 35. Run `gradle :app:assembleDebug` for a test APK. To run the protocol and local import tests from the project root:
+
+```sh
+mkdir -p build/test
+javac -d build/test app/src/main/java/com/fanpilot/control/{Protocol,Importer}.java tests/Check.java
+java -cp build/test com.fanpilot.control.Check
+```
+
+For releases restore key.p12 and password to ~/.fanpilot with owner-only permissions. Never commit either. Increase versionCode and versionName, commit to the main branch, then run ./publish.sh with GitHub push access. The script verifies the original certificate and adds a numbered APK to the downloads folder.
+
+The updater is adapted from DeskPilot under GPLv3. Protocol implementation and reference vectors are based on [ha-ble-adv](https://github.com/NicoIIT/ha-ble-adv) under the MIT license in NOTICE.

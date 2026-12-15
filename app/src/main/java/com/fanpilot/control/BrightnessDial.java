@@ -1,0 +1,186 @@
+package com.fanpilot.control;
+
+import android.graphics.*;
+import android.os.Bundle;
+import android.view.*;
+import android.view.accessibility.*;
+import java.util.function.IntConsumer;
+
+final class BrightnessDial extends View {
+  private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Shader tint =
+      new RadialGradient(
+          0,
+          0,
+          115,
+          new int[] {0x8016061b, 0x58160918, 0x27160b23, 0x49ffe8da},
+          new float[] {0, .49f, .94f, 1},
+          Shader.TileMode.CLAMP);
+  private final Shader shine =
+      new LinearGradient(
+          -64,
+          -100,
+          45,
+          80,
+          new int[] {0x80fffaff, 0x23fcf5ff, 0x00ffffff, 0x08ffe8ff},
+          new float[] {0, .19f, .47f, 1},
+          Shader.TileMode.CLAMP);
+  private final Shader edge =
+      new LinearGradient(
+          -70,
+          -100,
+          65,
+          100,
+          new int[] {0xeaffffff, 0x33ffffff, 0x18ffffff, 0xacfce5dd},
+          null,
+          Shader.TileMode.CLAMP);
+  private final IntConsumer change;
+  private int value, initial;
+
+  BrightnessDial(MainActivity a, int start, IntConsumer action) {
+    super(a);
+    value = start;
+    change = action;
+    setFocusable(true);
+    setContentDescription("Brightness");
+    setStateDescription(start + "%");
+  }
+
+  @Override
+  protected void onDraw(Canvas c) {
+    float r = Math.min(getWidth(), getHeight()) / 2f;
+    c.translate(getWidth() / 2f, getHeight() / 2f);
+    c.scale(r / 120, r / 120);
+    p.setStyle(Paint.Style.FILL);
+    p.setColor(Color.WHITE);
+    p.setShader(tint);
+    c.drawCircle(0, 0, 115, p);
+    p.setShader(shine);
+    c.drawCircle(0, 0, 115, p);
+    p.setStyle(Paint.Style.STROKE);
+    p.setStrokeWidth(1.25f);
+    p.setShader(edge);
+    c.drawCircle(0, 0, 115, p);
+    p.setShader(null);
+    float arc = 280f * (value - 1) / 99;
+    p.setStrokeCap(Paint.Cap.ROUND);
+    p.setStrokeWidth(1.6f);
+    for (int i = 0; i <= 56; i++) {
+      c.save();
+      c.rotate(130 + 5 * i);
+      p.setColor(i * 5 <= arc ? 0xffffd394 : 0x99d4c7ce);
+      c.drawLine(101, 0, i % 4 == 0 ? 110 : 106, 0, p);
+      c.restore();
+    }
+    p.setStyle(Paint.Style.STROKE);
+    p.setStrokeWidth(7);
+    p.setColor(0x55dfccdb);
+    c.drawArc(-91, -91, 91, 91, 130, 280, false, p);
+    p.setColor(0xffffb564);
+    p.setShadowLayer(12, 0, 0, 0xffff9444);
+    c.drawArc(-91, -91, 91, 91, 130, arc, false, p);
+    p.clearShadowLayer();
+    p.setStyle(Paint.Style.FILL);
+    p.setColor(0xfffff7ed);
+    c.save();
+    c.rotate(130 + arc);
+    c.drawCircle(91, 0, 9, p);
+    c.restore();
+    p.setShadowLayer(6, 0, 2, 0xcc140516);
+    p.setTextAlign(Paint.Align.CENTER);
+    p.setTypeface(Typeface.DEFAULT_BOLD);
+    p.setTextSize(47);
+    c.drawText(value + "%", 0, 6, p);
+    p.setTypeface(Typeface.DEFAULT);
+    p.setTextSize(16);
+    p.setColor(Color.WHITE);
+    c.drawText("Brightness", 0, 31, p);
+    p.clearShadowLayer();
+    p.setColor(0xffffc587);
+    p.setStrokeWidth(3);
+    c.drawCircle(0, 82, 7, p);
+    for (int i = 0; i < 8; i++) {
+      c.drawLine(0, 70, 0, 66, p);
+      c.rotate(45, 0, 82);
+    }
+  }
+
+  static int percent(float x, float y) {
+    double degrees = (Math.toDegrees(Math.atan2(y, x)) + 230) % 360;
+    return degrees > 320 ? 1 : Math.min(100, 1 + (int) Math.round(degrees * 99 / 280));
+  }
+
+  void set(int n) {
+    value = Math.max(1, Math.min(n, 100));
+    setStateDescription(value + "%");
+    invalidate();
+  }
+
+  @Override
+  public boolean onTouchEvent(MotionEvent e) {
+    float x = e.getX() - getWidth() / 2f, y = e.getY() - getHeight() / 2f;
+    switch (e.getActionMasked()) {
+      case MotionEvent.ACTION_DOWN:
+        if (Math.hypot(x, y) > getWidth() / 2f) return false;
+        initial = value;
+        getParent().requestDisallowInterceptTouchEvent(true);
+        break;
+      case MotionEvent.ACTION_CANCEL:
+        set(initial);
+        getParent().requestDisallowInterceptTouchEvent(false);
+        return true;
+      case MotionEvent.ACTION_MOVE:
+      case MotionEvent.ACTION_UP:
+        break;
+      default:
+        return true;
+    }
+    if (Math.hypot(x, y) > getWidth() * .21f && !(y > 0 && Math.abs(x) < 0.8 * y))
+      set(percent(x, y));
+    if (e.getActionMasked() == MotionEvent.ACTION_UP) {
+      getParent().requestDisallowInterceptTouchEvent(false);
+      performClick();
+      if (initial != value) change.accept(value);
+    }
+    return true;
+  }
+
+  @Override
+  public boolean performClick() {
+    super.performClick();
+    return true;
+  }
+
+  @Override
+  public boolean onKeyDown(int key, KeyEvent e) {
+    if (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT) {
+      set(value + (key == KeyEvent.KEYCODE_DPAD_LEFT ? -5 : 5));
+      change.accept(value);
+      return true;
+    }
+    return super.onKeyDown(key, e);
+  }
+
+  @Override
+  public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo n) {
+    super.onInitializeAccessibilityNodeInfo(n);
+    n.setClassName("android.widget.SeekBar");
+    n.setScrollable(true);
+    n.setRangeInfo(new AccessibilityNodeInfo.RangeInfo(0, 1, 100, value));
+    n.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS);
+    n.addAction(4096);
+    n.addAction(8192);
+  }
+
+  @Override
+  public boolean performAccessibilityAction(int action, Bundle args) {
+    if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) set(value + 5);
+    else if (action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) set(value - 5);
+    else if (action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId()
+        && args != null)
+      set(Math.round(args.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE)));
+    else return super.performAccessibilityAction(action, args);
+    change.accept(value);
+    return true;
+  }
+}
