@@ -137,6 +137,10 @@ final class Protocol {
     ByteBuffer buf = ByteBuffer.allocate(26);
     byte[] b = buf.array();
     if (v == 1) {
+      if (cmd == 21 || cmd == 51 || cmd == 65) {
+        if (cmd == 65 && prefix != Remote.SHORT && prefix != Remote.ZERO) cmd = 81;
+        x = a;
+      }
       if (cmd == 40) {
         x = id;
         y = (id >> 8) & 240;

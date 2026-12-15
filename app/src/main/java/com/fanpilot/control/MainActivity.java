@@ -111,6 +111,8 @@ public class MainActivity extends Activity {
 
   public void onStop() {
     radio.stop();
+    lights.clear();
+    if (selected != null && estimate != null) estimate.setText(lightSummary(selected));
     super.onStop();
   }
 
@@ -232,14 +234,12 @@ public class MainActivity extends Activity {
       label(l, "Add your first fixture", 24, INK);
       label(
           l,
-          "Have a Bluetooth remote? Teach FanPilot with two button presses. No power cycle needed.",
+          "Use your handheld remote, or detect signals from another phone. Auto detect also offers"
+              + " wall-switch pairing.",
           16,
           MUTED);
-      action(l, "Copy from FanLamp Pro", GOLD, this::findWorking);
-      action(l, "Learn from remote", CHIP, this::learnRemote);
-      action(l, "Pair automatically", CHIP, this::add);
-      action(l, "Discover from another phone", CHIP, this::learn);
-      action(l, "Import from this phone", CHIP, this::importLog);
+      action(l, "Learn from remote", GOLD, this::learnRemote);
+      action(l, "Auto detect", CHIP, this::learn);
       status = label(l, "Profiles and room photos stay on this phone.", 14, MUTED);
       return;
     }
@@ -260,31 +260,19 @@ public class MainActivity extends Activity {
           });
     }
     LinearLayout light = box(l, true);
-    TextView bulb =
-        heading(light, group(k) ? "Light  ·  " + targets(k).size() + " devices" : "Light", "lamp");
-    bulb.setOnClickListener(
-        v ->
-            menu(
-                "Send light command",
-                new String[] {"Turn on", "Turn off"},
-                () -> power(k, true),
-                () -> power(k, false)));
-    bulb.setLayoutParams(new LinearLayout.LayoutParams(0, dp(56), 1));
-    Switch toggle = new Switch(this);
-    toggle.setContentDescription("Light power");
-    toggle.setSwitchMinWidth(dp(54));
-    toggle.setTrackDrawable(fill(0xff725c71, 16));
-    GradientDrawable knob = fill(Color.WHITE, 14);
-    knob.setSize(dp(24), dp(24));
-    toggle.setThumbDrawable(knob);
-    toggle.setChecked(prefs.getBoolean(k + "power", false));
-    toggle.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
-    toggle.setTrackTintList(
-        new ColorStateList(
-            new int[][] {{android.R.attr.state_checked}, {}}, new int[] {GOLD, 0xff725c71}));
-    toggle.setOnCheckedChangeListener((button, on) -> power(k, on));
-    light.addView(toggle, -2, dp(48));
-
+    heading(light, "Light", "lamp").setLayoutParams(new LinearLayout.LayoutParams(0, dp(56), 1));
+    action(light, "On", CHIP, () -> power(k, true));
+    action(light, "Off", CHIP, () -> power(k, false));
+    estimate = label(l, lightSummary(k), 14, MINT);
+    estimate.setOnClickListener(v -> correct(k));
+    LinearLayout quick = box(l, true);
+    action(quick, "Dim", CHIP, () -> adjust(k, "Brightness", -10));
+    action(quick, "Bright", CHIP, () -> adjust(k, "Brightness", 10))
+        .setContentDescription("Increase brightness");
+    action(quick, "K −", CHIP, () -> adjust(k, "Warmth", 10)).setContentDescription("Warmer light");
+    action(quick, "Cycle", CHIP, () -> cycle(k));
+    action(quick, "K +", CHIP, () -> adjust(k, "Warmth", -10))
+        .setContentDescription("Cooler light");
     slider(l, k, "Warmth", 50, 0);
     View divider = new View(this);
     divider.setBackgroundColor(0x55efdbed);
@@ -313,9 +301,147 @@ public class MainActivity extends Activity {
       t.setMinWidth(0);
       ((LinearLayout.LayoutParams) t.getLayoutParams()).setMargins(0, 0, 0, 0);
     }
-    status = label(l, "Last selections only  ·  No live feedback", 13, MUTED);
+    LinearLayout modes = box(l, true);
+    action(
+        modes,
+        "F / R",
+        CHIP,
+        () ->
+            menu(
+                "Direction · wait for blades to stop",
+                new String[] {"Forward", "Reverse"},
+                () -> extra(k, 21, 0),
+                () -> extra(k, 21, 1)));
+    action(modes, "Breeze", CHIP, () -> extra(k, 51, 2));
+    action(
+        modes,
+        "2 h timer",
+        CHIP,
+        () ->
+            confirm(
+                "Start a two-hour timer?",
+                "Sends the timer command to "
+                    + title(k)
+                    + ". Which outputs turn off depends on the fixture.",
+                "Start",
+                () -> extra(k, 65, 120)));
+    LinearLayout tools = box(l, true);
+    action(tools, "All off", CHIP, () -> extra(k, 111, 0));
+    action(
+        tools,
+        radio.watching ? "Stop listening" : "Listen to remote",
+        radio.watching ? MINT : CHIP,
+        () -> {
+          if (radio.watching) {
+            radio.stopScan();
+            render();
+          } else withBluetooth(true, radio::watch);
+        });
+    status =
+        label(
+            l,
+            radio.watching
+                ? "Listening while open · estimates only"
+                : "Tap the light estimate to correct it.",
+            13,
+            MUTED);
     status.setGravity(17);
-    label(l, "Hold a scene to save your settings.", 13, MUTED).setGravity(17);
+    if (!group(k)) {
+      TextView remove = label(l, "Remove device", 15, GOLD);
+      remove.setGravity(17);
+      remove.setMinHeight(dp(48));
+      remove.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+      remove.setOnClickListener(v -> removeDevice(k));
+    }
+  }
+
+  void removeDevice(String k) {
+    confirm(
+        "Remove " + title(k) + "?",
+        "This removes the device from FanPilot and its groups. The physical remote stays paired.",
+        "Remove",
+        () -> forget(k));
+  }
+
+  void adjust(String k, String setting, int amount) {
+    if (!radio.ready(false)) return;
+    int old = prefs.getInt(k + setting, setting.equals("Brightness") ? 85 : 50);
+    prefs
+        .edit()
+        .putInt(
+            k + setting, Math.max(setting.equals("Warmth") ? 0 : 1, Math.min(100, old + amount)))
+        .remove(k + "scene")
+        .apply();
+    tone(k);
+    render();
+  }
+
+  void cycle(String k) {
+    if (!radio.ready(false)) return;
+    int w = prefs.getInt(k + "Warmth", 50);
+    prefs.edit().putInt(k + "Warmth", w < 25 ? 50 : w < 75 ? 100 : 0).remove(k + "scene").apply();
+    tone(k);
+    render();
+  }
+
+  void extra(String k, int command, int arg) {
+    if (!radio.ready(false)) return;
+    for (String id : targets(k)) radio.send(id, command, arg, 0, 0);
+    if (command == 111 || command == 51) {
+      SharedPreferences.Editor e = prefs.edit();
+      List<String> ids = new ArrayList<>(targets(k));
+      ids.add(k);
+      for (String id : ids) {
+        e.remove(id + "scene");
+        if (command == 111) e.putInt(id + "speed", 0).putBoolean(id + "power", false);
+        else e.remove(id + "speed");
+      }
+      e.apply();
+      render();
+    }
+  }
+
+  TextView estimate;
+  final Map<String, Boolean> lights = new HashMap<>();
+
+  String lightSummary(String key) {
+    int on = 0, off = 0;
+    List<String> ids = targets(key);
+    for (String id : ids) {
+      Boolean v = lights.get(id);
+      if (v != null) {
+        if (v) on++;
+        else off++;
+      }
+    }
+    return "Estimated light  ·  "
+        + (on + off == 0
+            ? "Unknown"
+            : on == ids.size()
+                ? "On"
+                : off == ids.size()
+                    ? "Off"
+                    : on + " on · " + off + " off · " + (ids.size() - on - off) + " unknown");
+  }
+
+  void updateLight(String id, Boolean value) {
+    if (!names.contains(id)) return;
+    if (value == null) lights.remove(id);
+    else lights.put(id, value);
+    if (selected != null && estimate != null) estimate.setText(lightSummary(selected));
+  }
+
+  void correct(String key) {
+    menu(
+        "What do you see? No command is sent.",
+        new String[] {"On", "Off", "Unknown"},
+        () -> mark(key, true),
+        () -> mark(key, false),
+        () -> mark(key, null));
+  }
+
+  void mark(String key, Boolean value) {
+    for (String id : targets(key)) updateLight(id, value);
   }
 
   int res(String id) {
@@ -357,6 +483,7 @@ public class MainActivity extends Activity {
         new String[] {
           group(k) ? (ALL.equals(k) ? "Create group" : "Edit group") : "Edit fixture",
           "Fixtures & groups",
+          "Remove device",
           "Choose room photo",
           "Reset room photo",
           "Customize scenes",
@@ -369,6 +496,18 @@ public class MainActivity extends Activity {
           else edit(k);
         },
         this::picker,
+        () -> {
+          if (!group(k)) removeDevice(k);
+          else {
+            List<String> ids = targets(k);
+            String[] labels = new String[ids.size()];
+            for (int i = 0; i < ids.size(); i++) labels[i] = title(ids.get(i));
+            new AlertDialog.Builder(this)
+                .setTitle("Remove device from FanPilot")
+                .setItems(labels, (d, i) -> removeDevice(ids.get(i)))
+                .show();
+          }
+        },
         () -> {
           prefs.edit().putString("photoTarget", k).apply();
           startActivityForResult(
@@ -391,18 +530,9 @@ public class MainActivity extends Activity {
         () ->
             menu(
                 "Add fixture",
-                new String[] {
-                  "Copy from FanLamp Pro",
-                  "Learn from remote",
-                  "Import from this phone",
-                  "Discover from another phone",
-                  "Pair automatically"
-                },
-                this::findWorking,
-                this::learnRemote,
-                this::importLog,
+                new String[] {"Auto detect", "Learn from remote"},
                 this::learn,
-                this::add),
+                this::learnRemote),
         () -> {
           if (!radio.ready(false)) return;
           for (String key : keys) {
@@ -706,6 +836,7 @@ public class MainActivity extends Activity {
   }
 
   void forget(String key) {
+    lights.remove(key);
     names.edit().remove(key).apply();
     SharedPreferences.Editor e = prefs.edit();
     for (String f : prefs.getAll().keySet()) if (f.startsWith(key)) e.remove(f);
@@ -799,10 +930,20 @@ public class MainActivity extends Activity {
   }
 
   void beginTests(Set<String> heard, String reference) {
+    heardKeys = new LinkedHashSet<>(heard);
     remoteTest(Remote.guided(heard, reference, prefs.getString("remoteStyle", "")), 0, reference);
   }
 
+  Set<String> heardKeys = Collections.emptySet();
+
   void confirmRemote(String key, String reference) {
+    Set<String> matched = new HashSet<>();
+    for (String h : heardKeys)
+      if (Remote.guided(Collections.singleton(h), reference, Remote.style(key)).contains(key))
+        matched.add(h);
+    if (!matched.isEmpty() && reference != null)
+      prefs.edit().putStringSet(reference + "handsets", matched).apply();
+
     prefs.edit().putString("remoteStyle", Remote.style(key)).apply();
     if (reference == null) name(key, false);
     else
@@ -904,82 +1045,6 @@ public class MainActivity extends Activity {
     }
   }
 
-  void findWorking() {
-    confirm(
-        "Copy one working light",
-        "Enable full Bluetooth HCI snoop logging in Android Developer options, then restart"
-            + " Bluetooth. In FanLamp Pro, turn just one light off, wait 3 seconds and turn it on."
-            + " Use no other lighting controls during capture.\n\n"
-            + "Take a full bug report, save it locally and disable logging. Select the ZIP or"
-            + " btsnoop_hci.log. Reports may contain private data. Don’t share them. Delete the"
-            + " files after import.",
-        "Choose local file",
-        () ->
-            startActivityForResult(
-                new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                    .setType("*/*")
-                    .addCategory(Intent.CATEGORY_OPENABLE),
-                9));
-  }
-
-  void useWorking(Set<String> signals) {
-    if (signals.isEmpty()) {
-      confirm(
-          "No matching off and on",
-          "No outgoing FanLamp commands matched. Your phone may omit the Bluetooth log or use"
-              + " another format. You can still inspect compatible signals with the regular"
-              + " import.",
-          "Regular import",
-          this::importLog);
-      return;
-    }
-    List<String> choices = Protocol.discovered(signals);
-    if (choices.size() > 1) {
-      String[] labels = new String[choices.size()];
-      for (int i = 0; i < labels.length; i++)
-        labels[i] =
-            "Signal " + (i + 1) + " · format " + Protocol.formats(choices.get(i)).get(0).charAt(0);
-      new AlertDialog.Builder(this)
-          .setTitle("Multiple controls sent off and on")
-          .setItems(
-              labels, (d, i) -> useWorking(new LinkedHashSet<>(Protocol.formats(choices.get(i)))))
-          .setNegativeButton("Cancel", null)
-          .show();
-      return;
-    }
-    String profile = choices.get(0);
-    for (String id : devices())
-      if (!Collections.disjoint(Protocol.formats(id), signals)) {
-        selected = id;
-        render();
-        note("Already saved as " + title(id));
-        return;
-      }
-    confirm(
-        "Matching commands found",
-        "This phone sent both Light off and Light on with the same controller ID. Save this control"
-            + " if you just used FanLamp Pro. No pairing command will be sent.",
-        "Name fixture",
-        () -> name(profile, false));
-  }
-
-  void importLog() {
-    confirm(
-        "Import existing controls",
-        "In Android Developer options, enable Bluetooth HCI snoop logging (full), then restart"
-            + " Bluetooth. Use FanLamp Pro to control each lamp in order. Take a full bug report in"
-            + " Developer options, save it locally and turn logging off.\n\n"
-            + "Choose the ZIP or btsnoop_hci.log. Some phones omit this data. Logs may contain"
-            + " private information. Delete them after import. Names aren’t broadcast.",
-        "Choose file",
-        () ->
-            startActivityForResult(
-                new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                    .setType("*/*")
-                    .addCategory(Intent.CATEGORY_OPENABLE),
-                5));
-  }
-
   protected void onActivityResult(int req, int code, Intent data) {
     super.onActivityResult(req, code, data);
     if (req == 8 && code == RESULT_OK && data != null && data.getData() != null) {
@@ -995,30 +1060,6 @@ public class MainActivity extends Activity {
       }
       return;
     }
-    if ((req != 5 && req != 9) || code != RESULT_OK || data == null || data.getData() == null)
-      return;
-    status.setText("Reading local Bluetooth log…");
-    new Thread(
-            () -> {
-              try (InputStream in = getContentResolver().openInputStream(data.getData())) {
-                Set<String> found = Importer.read(in, req == 9);
-                runOnUiThread(
-                    () -> {
-                      if (!isDestroyed()) {
-                        render();
-                        if (req == 9) useWorking(found);
-                        else choose(found);
-                      }
-                    });
-              } catch (Exception e) {
-                runOnUiThread(
-                    () -> {
-                      render();
-                      note("Couldn’t read log. Try btsnoop_hci.log directly.");
-                    });
-              }
-            })
-        .start();
   }
 
   Set<String> knownSignals() {
@@ -1049,7 +1090,7 @@ public class MainActivity extends Activity {
         .setTitle("Select your fixtures in discovery order")
         .setMultiChoiceItems(labels, chosen, (d, i, on) -> chosen[i] = on)
         .setPositiveButton(
-            "Import",
+            "Add devices",
             (d, w) -> {
               for (int i = 0; i < keys.size(); i++)
                 if (chosen[i]) {
