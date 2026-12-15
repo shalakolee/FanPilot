@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Run from the fanpilot branch with a clean tree and the private signing files.
+set -euo pipefail
+test "$(git branch --show-current)" = fanpilot
+test -z "$(git status --porcelain)"
+repo=shalakolee/DeskPilot
+tools="${ANDROID_HOME:?}/build-tools/35.0.0"
+gradle :app:assembleRelease
+src=app/build/outputs/apk/release/app-release-unsigned.apk
+version=$("$tools/aapt" dump badging "$src" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
+test -n "$version"
+apk="FanPilot-$version.apk"
+"$tools/apksigner" sign --ks "$HOME/.fanpilot/key.p12" --ks-pass file:"$HOME/.fanpilot/password" --out "$apk" "$src"
+"$tools/apksigner" verify --print-certs "$apk" | grep -F "$(cat signing.sha256)"
+git push origin HEAD:fanpilot
+gh release upload fanpilot-current "$apk" --repo "$repo"
