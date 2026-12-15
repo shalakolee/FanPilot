@@ -16,7 +16,7 @@ If you have build 1, install the latest build over it once and configure updates
 * Choose a local room photo from the gear menu. The default image is illustrative.
 * A group uses six speed steps. A three-speed fan maps steps 1–2, 3–4 and 5–6 to low, medium and high. Each receiver gets its own broadcast. Keep the app open and nearby until the queue finishes. Large groups take longer. Group settings show your last selection for that group. Individual actions or external remotes can change the actual state.
 
-## FanPilot 1.8
+## FanPilot 1.9
 
 Tap **House** to see individual devices, last commands and group totals. Tap a card to open its remote. Tap a light badge to correct its estimate without sending a command. Use **Settings → Remove device** to remove a fixture from the phone and its groups.
 
@@ -37,6 +37,8 @@ Estimates persist locally. They reflect phone broadcasts and observed remote pre
 **More → Routines** on a fixture schedules daily commands by local time, sunrise or sunset. Solar schedules use manually entered home coordinates stored on the phone, shared across rooms. Tap a routine to delete it. Keep background sync running and the phone nearby for routines, phone timers and gradual slowdown. Android may delay or skip these while asleep. Avoid relying on them for time-critical shutoff.
 
 ## Learn from a handheld remote
+
+Tests run in descending protocol version order (V3, V2, V1) among candidates available for your remote. Earlier successes take priority within the same version. Phone, Handset and Service data describe how the phone sends each command. A higher version cannot guarantee feature support. Try **Moon** and **Warm** as well as brightness before choosing a format.
 
 If you have a working fixture, select it and choose **Settings → Edit fixture → Learn with this fixture**. Tap **Listen** and use that fixture’s own remote as described below. This test uses the saved formats as hints, with the controller ID and channel from the remote. A confirmed test remembers the format locally for future scans and leaves the working profile untouched. Tap **Add another** to learn a different light. No log, power cycle or new pairing is needed for this test.
 

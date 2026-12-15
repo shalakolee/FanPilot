@@ -233,7 +233,7 @@ public class GroupTest {
     String remote = "R:3-02227574-00-100056";
     List<String> keys = Remote.guided(Collections.singleton(remote), ref, "");
     assertEquals("R:3-02227574-00-208000", keys.get(0));
-    assertEquals("R:1-00227074-00-000000", keys.get(1));
+    assertEquals("R:1-00227074-00-000000", keys.get(keys.size() - 1));
     assertEquals(keys.size(), new HashSet<>(keys).size());
     MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
     a.names.edit().putString(ref, "Office").apply();
@@ -279,7 +279,8 @@ public class GroupTest {
     }
     assertEquals(Collections.singleton(k), r.confirmed);
     assertTrue(Remote.guided(r.confirmed, null, "").contains("R:3-02227574-00-208000"));
-    assertEquals("R:1-00227074-00-000000", Remote.guided(r.confirmed, null, "R:1-000000").get(0));
+    List<String> ranked = Remote.guided(r.confirmed, null, "R:1-000000");
+    assertEquals("R:1-00227074-00-000000", ranked.get(ranked.size() - 1));
     assertThrows(IllegalArgumentException.class, () -> Protocol.packet(k, 2, 3, 40, 0, 0, 0));
   }
 
@@ -415,5 +416,31 @@ public class GroupTest {
     assertSame(s, SyncService.active);
     controller.destroy();
     assertNull(SyncService.active);
+  }
+
+  @Test
+  public void newestFirstEvenWithOlderPreferredAndReference() throws Exception {
+    String old = "R:1-00014057-00-000056",
+        v2 = "R:2-02227574-00-100056",
+        v3 = "R:3-02227574-00-100056";
+    for (String preferred : Arrays.asList("", Remote.style(old), Remote.style(v2), "S:3-208000")) {
+      for (List<String> heard :
+          Arrays.asList(
+              Arrays.asList(old, v2, v3), Arrays.asList(v3, v2, old), Arrays.asList(old, v2))) {
+        List<String> ranked = Remote.guided(heard, "1-00014057-00-000000", preferred);
+        assertEquals('3', ranked.get(0).charAt(2));
+        assertTrue(ranked.contains(v2));
+        assertTrue(ranked.contains(old));
+        for (int i = 1; i < ranked.size(); i++)
+          assertTrue(ranked.get(i - 1).charAt(2) >= ranked.get(i).charAt(2));
+        if (preferred.startsWith("S:3")) assertEquals(preferred, Remote.style(ranked.get(0)));
+      }
+    }
+    for (String key : Remote.guided(Collections.singleton(old), null, "R:3-208000"))
+      assertEquals('1', key.charAt(2));
+    assertArrayEquals(
+        Protocol.packet(v3, 2, 233, 35, 0, 0, 0), Remote.testPacket(v3, 2, 233, Remote.MOON));
+    assertArrayEquals(
+        Protocol.packet(old, 2, 233, 33, 64, 0, 255), Remote.testPacket(old, 2, 233, Remote.WARM));
   }
 }

@@ -945,7 +945,8 @@ public class MainActivity extends Activity {
           "Remote format learned",
           "Your controls for "
               + title(reference)
-              + " are unchanged. FanPilot will try this format first for the next remote.",
+              + " are unchanged. For each new remote, newer versions go first. This format gets"
+              + " priority within its version.",
           "Add another",
           this::learnRemote);
   }
@@ -959,18 +960,19 @@ public class MainActivity extends Activity {
       return;
     }
     boolean more = index + 1 < candidates.size();
-    String format = (Remote.appFormat(k) ? "Phone" : "Remote") + " format " + k.charAt(2);
+    String format = Remote.label(k);
     LinearLayout controls = box(null, false);
     controls.setPadding(dp(18), dp(12), dp(18), 0);
     TextView feedback =
         label(
             controls,
             (reference == null ? "" : "Testing " + title(reference) + ". ")
-                + "Use the remote to set the light around half brightness. Tap Set low or Up and"
-                + " watch the light. Try On only with the light off.",
+                + "Newest versions first. Start at half brightness. Try Moon and Warm to check"
+                + " extra controls. Use On only with the light off.",
             15,
             INK);
     LinearLayout row = box(controls, true);
+    LinearLayout features = box(controls, true);
     AlertDialog dialog =
         new AlertDialog.Builder(this)
             .setTitle("Test " + (index + 1) + " of " + candidates.size() + " · " + format)
@@ -985,10 +987,16 @@ public class MainActivity extends Activity {
                 })
             .show();
     dialog.getButton(-1).setEnabled(false);
-    for (int step : new int[] {-1, 1, 0, Remote.SET_LOW}) {
+    for (int step : new int[] {-1, 1, Remote.SET_LOW, 0, Remote.MOON, Remote.WARM}) {
       action(
-          row,
-          step == Remote.SET_LOW ? "Set low" : step == 0 ? "On" : step > 0 ? "Up" : "Down",
+          step == 0 || step >= Remote.MOON ? features : row,
+          step == Remote.MOON
+              ? "Moon"
+              : step == Remote.WARM
+                  ? "Warm"
+                  : step == Remote.SET_LOW
+                      ? "Set low"
+                      : step == 0 ? "On" : step > 0 ? "Up" : "Down",
           CHIP,
           () -> {
             if (radio.testResult != null) return;

@@ -127,7 +127,12 @@ final class Remote {
         }
       }
     List<String> ordered = new ArrayList<>(options);
-    ordered.sort(Comparator.comparingInt(k -> style(k).equals(preferred) ? 0 : 1));
+    // Generation takes priority. Stable ties retain the reference and observed signals
+    // ahead of speculative alternatives. A prior success only breaks ties within a generation.
+    ordered.sort(
+        Comparator.comparingInt((String k) -> k.charAt(2))
+            .reversed()
+            .thenComparingInt(k -> style(k).equals(preferred) ? 0 : 1));
     return ordered;
   }
 
@@ -136,9 +141,16 @@ final class Remote {
         && (key.endsWith("-000000") || key.endsWith("-208000") || key.endsWith("-108000"));
   }
 
-  static final int SET_LOW = 2;
+  static final int SET_LOW = 2, MOON = 3, WARM = 4;
+
+  static String label(String key) {
+    String kind = appFormat(key) ? "Phone" : key.startsWith("S:") ? "Service data" : "Handset";
+    return "V" + key.charAt(2) + " · " + kind;
+  }
 
   static byte[] testPacket(String key, int tx, int seed, int direction) throws Exception {
+    if (learned(key) && direction == MOON) return packet(key, tx, seed, 35, 0, 0, 0);
+    if (learned(key) && direction == WARM) return packet(key, tx, seed, 33, 64, 0, 255);
     if (learned(key) && direction == SET_LOW) return packet(key, tx, seed, 33, 0, 25, 25);
     if (!learned(key) || direction < -1 || direction > 1) throw new IllegalArgumentException();
     if (direction == 0) return packet(key, tx, seed, 16, 0, 0, 0);
