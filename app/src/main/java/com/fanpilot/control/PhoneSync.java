@@ -94,9 +94,10 @@ final class PhoneSync extends Thread {
       long old = p.getLong(id + "stamp" + i, 0);
       if (time < old || time == old && v <= value(p, id, i)) continue;
       String k = id + FIELDS[i];
+      if (i <= 2) e.remove(id + "nightActive");
       if (i == 3) {
         if (v > p.getInt(id + "max", 6) && v <= 6) continue;
-        e.remove(id + "mode").remove(id + "ramp");
+        e.remove(id + "normalActive").remove(id + "mode").remove(id + "ramp");
       }
       if (v < 0) e.remove(k);
       else if (i == 0 || i == 4) e.putBoolean(k, v == 1);

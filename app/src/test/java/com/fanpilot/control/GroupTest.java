@@ -812,4 +812,212 @@ public class GroupTest {
     assertEquals(MainActivity.SETTINGS, a.page);
     assertNotNull(find(a.root, "Take photo"));
   }
+
+  void finger(FanSpeedSlider v, int action, float x) {
+    android.view.MotionEvent e = android.view.MotionEvent.obtain(0, 10, action, x, 20, 0);
+    v.onTouchEvent(e);
+    e.recycle();
+  }
+
+  @Test
+  public void speedDragOnlyCommitsOnRelease() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    List<Integer> speeds = new ArrayList<>();
+    a.radio =
+        new Radio(a) {
+          boolean ready(boolean scan) {
+            return true;
+          }
+
+          void send(String key, int cmd, int arg, int x, int y) {
+            assertEquals(49, cmd);
+            speeds.add(x);
+          }
+        };
+    a.saveFixture("a", "Desk");
+    FanSpeedSlider v = a.fanSlider;
+    v.layout(0, 0, 700, 98);
+    finger(v, 0, 350);
+    finger(v, 2, 489);
+    finger(v, 2, 517);
+    assertTrue(speeds.isEmpty());
+    assertEquals("Speed 5", a.countdown.getText().toString());
+    a.refreshHome.run();
+    assertSame(v, a.fanSlider);
+    finger(v, 1, 517);
+    assertEquals(Arrays.asList(5), speeds);
+    assertEquals(5, v.level);
+    if (v.motion != null) v.motion.end();
+    v = a.fanSlider;
+    v.layout(0, 0, 700, 98);
+    finger(v, 0, 630);
+    finger(v, 3, 630);
+    assertEquals(Arrays.asList(5), speeds);
+    finger(v, 0, 20);
+    finger(v, 1, 20);
+    assertEquals(Arrays.asList(5, 0), speeds);
+    a.prefs.edit().putInt("amax", 3).apply();
+    a.render();
+    v = a.fanSlider;
+    v.layout(0, 0, 400, 98);
+    finger(v, 0, 55);
+    finger(v, 2, 480);
+    finger(v, 1, 480);
+    assertEquals(Arrays.asList(5, 0, 3), speeds);
+  }
+
+  @Test
+  public void modesAndPowerButtons() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    a.saveFixture("a", "Desk");
+    a.advanced = true;
+    a.radio.state.apply("a", 35, 0, 0, 0, true);
+    assertTrue(find(a.root, "Night light").isSelected());
+    a.radio.state.apply("a", 51, 2, 0, 0, true);
+    assertEquals("Breeze", a.countdown.getText().toString());
+    android.view.View modes = (android.view.View) find(a.root, "Normal").getParent();
+    assertTrue(find(modes, "Breeze").isSelected());
+    assertTrue(find(a.root, "Close modes").isSelected());
+    assertTrue(find(a.root, "Night light").isSelected());
+    assertEquals(-1, a.fanSlider.level);
+    a.radio.state.apply("a", 49, 32, 4, 0, true);
+    assertTrue(find(a.root, "Normal").isSelected());
+    assertFalse(find(a.root, "Breeze").isSelected());
+    assertEquals(4, a.fanSlider.level);
+    a.radio.state.apply("a", 111, 0, 0, 0, true);
+    assertFalse(find(a.root, "Night light").isSelected());
+    assertFalse(find(a.root, "Normal").isSelected());
+    assertTrue(find(a.root, "Fan + light off") instanceof android.widget.ImageButton);
+    a.go(MainActivity.HOUSE);
+    assertTrue(find(a.root, "All off") instanceof android.widget.ImageButton);
+    assertTrue(find(a.root, "Fan + light off · Desk") instanceof android.widget.ImageButton);
+  }
+
+  void touch(android.view.View view, int action, float x, float y) {
+    android.view.MotionEvent e = android.view.MotionEvent.obtain(0, 10, action, x, y, 0);
+    view.dispatchTouchEvent(e);
+    e.recycle();
+  }
+
+  @Test
+  @Config(qualifiers = "w390dp-h840dp-xhdpi")
+  public void swipeThroughDialCenterAndKeepArcSeparate() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    a.saveFixture("b", "Office");
+    a.saveFixture("a", "Bedroom");
+    for (int dir : new int[] {-1, 1}) {
+      RoomHeader h = a.roomHeader;
+      h.measure(
+          android.view.View.MeasureSpec.makeMeasureSpec(780, 1073741824),
+          android.view.View.MeasureSpec.makeMeasureSpec(680, 1073741824));
+      h.layout(0, 0, 780, 680);
+      touch(h, 0, 390, 335);
+      touch(h, 2, 390 + dir * 140, 335);
+      touch(h, 1, 390 + dir * 200, 335);
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+      assertEquals(dir == -1 ? "b" : "a", a.selected);
+    }
+    RoomHeader h = a.roomHeader;
+    h.measure(
+        android.view.View.MeasureSpec.makeMeasureSpec(780, 1073741824),
+        android.view.View.MeasureSpec.makeMeasureSpec(680, 1073741824));
+    h.layout(0, 0, 780, 680);
+    BrightnessDial dial = a.dialView;
+    float x = dial.getLeft() + dial.getWidth() * .5f, y = dial.getTop() + dial.getHeight() * .1f;
+    touch(h, 0, x, y);
+    assertTrue(dial.lift.active);
+    touch(h, 2, x + 170, y);
+    touch(h, 3, x + 170, y);
+    assertFalse(dial.lift.active);
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+    assertEquals("a", a.selected);
+    touch(h, 0, 125, 120);
+    touch(h, 2, 220, 420);
+    touch(h, 1, 240, 470);
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+    assertEquals("a", a.selected);
+  }
+
+  @Test
+  public void warmthAnimationAndPresetStrokes() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    List<Integer> calls = new ArrayList<>();
+    a.radio =
+        new Radio(a) {
+          boolean ready(boolean scan) {
+            return true;
+          }
+
+          void send(String key, int cmd, int arg, int x, int y) {
+            calls.add(cmd);
+          }
+        };
+    a.saveFixture("a", "Office");
+    a.radio.state.apply("a", 35, 0, 0, 0, true);
+    android.widget.TextView night = (android.widget.TextView) find(a.root, "Night light");
+    assertTrue(night.isSelected());
+    assertNull(night.getBackground());
+    assertEquals(
+        ((android.widget.TextView) find(a.root, "Focus")).getCurrentTextColor(),
+        night.getCurrentTextColor());
+    WarmthSlider bar = a.warmthView;
+    bar.layout(0, 0, 480, 96);
+    int start = bar.getProgress();
+    touch(bar, 0, 250, 48);
+    touch(bar, 2, 380, 48);
+    assertTrue(bar.lift.busy());
+    touch(bar, 3, 380, 48);
+    assertEquals(start, bar.getProgress());
+    assertTrue(calls.isEmpty());
+    touch(bar, 0, 245, 48);
+    touch(bar, 2, 390, 48);
+    assertTrue(calls.isEmpty());
+    touch(bar, 1, 390, 48);
+    assertEquals(Arrays.asList(33), calls);
+    assertTrue(a.prefs.getInt("aWarmth", 0) > 60);
+  }
+
+  @Test
+  public void incomingMotionNeverTransmits() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    a.radio =
+        new Radio(a) {
+          boolean ready(boolean scan) {
+            return true;
+          }
+
+          void send(String key, int cmd, int arg, int x, int y) {
+            fail("Received commands must not be retransmitted");
+          }
+        };
+    String key = "R:3-02227574-00-100056";
+    a.prefs
+        .edit()
+        .putInt(key + "speed", 1)
+        .putInt(key + "Brightness", 75)
+        .putInt(key + "Warmth", 30)
+        .apply();
+    a.saveFixture(key, "Bedroom");
+    a.radio.observe(key, 49 << 24 | 5 << 8, 500);
+    FanSpeedSlider f = a.fanSlider;
+    assertEquals(5, f.level);
+    assertTrue(f.incoming.following);
+    f.incoming.animation.setCurrentPlayTime(170);
+    assertTrue(f.position > 1 && f.position < 5 && f.lift > .7f);
+    f.incoming.animation.end();
+    assertEquals(5, f.position, .001);
+    a.radio.observe(key, 35 << 24, 950);
+    BrightnessDial d = a.dialView;
+    WarmthSlider w = a.warmthView;
+    assertTrue(d.lift.following);
+    assertTrue(w.lift.following);
+    d.lift.animation.setCurrentPlayTime(175);
+    w.lift.animation.setCurrentPlayTime(175);
+    assertTrue(d.displayed() > 10 && d.displayed() < 75 && d.lift.amount > .7f);
+    assertTrue(w.getProgress() > 30 && w.getProgress() < 50 && w.lift.amount > .7f);
+    d.lift.animation.end();
+    w.lift.animation.end();
+    assertEquals(10, d.displayed());
+    assertEquals(50, w.getProgress());
+  }
 }

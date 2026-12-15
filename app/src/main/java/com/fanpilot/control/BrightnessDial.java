@@ -36,9 +36,11 @@ final class BrightnessDial extends View {
           Shader.TileMode.CLAMP);
   private final IntConsumer change;
   private int value, initial;
+  final ControlLift lift;
 
   BrightnessDial(MainActivity a, int start, IntConsumer action) {
     super(a);
+    lift = new ControlLift(a, this);
     value = start;
     change = action;
     setFocusable(true);
@@ -73,7 +75,7 @@ final class BrightnessDial extends View {
       c.restore();
     }
     p.setStyle(Paint.Style.STROKE);
-    p.setStrokeWidth(7);
+    p.setStrokeWidth(7 + lift.amount * 2);
     p.setColor(0x55dfccdb);
     c.drawArc(-91, -91, 91, 91, 130, 280, false, p);
     p.setColor(0xffffb564);
@@ -89,7 +91,7 @@ final class BrightnessDial extends View {
     p.setShadowLayer(6, 0, 2, 0xcc140516);
     p.setTextAlign(Paint.Align.CENTER);
     p.setTypeface(Typeface.DEFAULT_BOLD);
-    p.setTextSize(47);
+    p.setTextSize(47 + lift.amount * 3);
     c.drawText(value + "%", 0, 6, p);
     p.setTypeface(Typeface.DEFAULT);
     p.setTextSize(16);
@@ -110,6 +112,14 @@ final class BrightnessDial extends View {
     return degrees > 320 ? 1 : Math.min(100, 1 + (int) Math.round(degrees * 99 / 280));
   }
 
+  int displayed() {
+    return value;
+  }
+
+  void follow(int from) {
+    lift.follow(from, value, v -> set(Math.round(v)));
+  }
+
   void set(int n) {
     value = Math.max(1, Math.min(n, 100));
     setStateDescription(value + "%");
@@ -121,12 +131,17 @@ final class BrightnessDial extends View {
     float x = e.getX() - getWidth() / 2f, y = e.getY() - getHeight() / 2f;
     switch (e.getActionMasked()) {
       case MotionEvent.ACTION_DOWN:
-        if (Math.hypot(x, y) > getWidth() / 2f) return false;
+        double radius = Math.hypot(x, y);
+        if (radius > getWidth() / 2f
+            || radius < getWidth() * .29f
+            || (y > 0 && Math.abs(x) < .8 * y)) return false;
+        lift.begin();
         initial = value;
         getParent().requestDisallowInterceptTouchEvent(true);
         break;
       case MotionEvent.ACTION_CANCEL:
         set(initial);
+        lift.end();
         getParent().requestDisallowInterceptTouchEvent(false);
         return true;
       case MotionEvent.ACTION_MOVE:
@@ -141,8 +156,15 @@ final class BrightnessDial extends View {
       getParent().requestDisallowInterceptTouchEvent(false);
       performClick();
       if (initial != value) change.accept(value);
+      lift.end();
     }
     return true;
+  }
+
+  @Override
+  protected void onDetachedFromWindow() {
+    lift.stop();
+    super.onDetachedFromWindow();
   }
 
   @Override
@@ -154,6 +176,8 @@ final class BrightnessDial extends View {
   @Override
   public boolean onKeyDown(int key, KeyEvent e) {
     if (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT) {
+      lift.stop();
+      lift.amount = 0;
       set(value + (key == KeyEvent.KEYCODE_DPAD_LEFT ? -5 : 5));
       change.accept(value);
       return true;
@@ -174,6 +198,10 @@ final class BrightnessDial extends View {
 
   @Override
   public boolean performAccessibilityAction(int action, Bundle args) {
+    if (lift.following) {
+      lift.stop();
+      lift.amount = 0;
+    }
     if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) set(value + 5);
     else if (action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) set(value - 5);
     else if (action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId()

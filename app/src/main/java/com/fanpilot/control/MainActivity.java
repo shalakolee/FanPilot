@@ -198,7 +198,88 @@ public class MainActivity extends Activity {
     else note("Bluetooth ready. Tap the control again.");
   }
 
+  FanSpeedSlider fanSlider;
+  BrightnessDial dialView;
+  WarmthSlider warmthView;
+  RoomHeader roomHeader;
+
+  void finishSlide() {
+    if (!sliding() && refreshAfterSlide) render();
+  }
+
+  boolean refreshAfterSlide;
+
+  boolean sliding() {
+    return fanSlider != null && fanSlider.busy()
+        || dialView != null && dialView.lift.busy()
+        || warmthView != null && warmthView.lift.busy();
+  }
+
+  void powerIcon(LinearLayout row, String description, Runnable run) {
+    ImageButton b = new ImageButton(this);
+    b.setContentDescription(description);
+    b.setTooltipText(description);
+    b.setImageDrawable(icon("power", 25, BG));
+    b.setScaleType(ImageView.ScaleType.CENTER);
+    b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x55ffffff), fill(GOLD, 26), null));
+    b.setPadding(0, 0, 0, 0);
+    b.setOnClickListener(v -> run.run());
+    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(49), dp(49));
+    p.setMargins(dp(8), dp(4), dp(3), dp(4));
+    row.addView(b, p);
+  }
+
+  boolean every(String k, java.util.function.Predicate<String> test) {
+    List<String> ids = targets(k);
+    return !ids.isEmpty() && ids.stream().allMatch(test);
+  }
+
+  boolean hasTimer(String k) {
+    long now = System.currentTimeMillis();
+    for (String id : targets(k))
+      if (Math.max(prefs.getLong(id + "deadline", 0), prefs.getLong(id + "phoneTimer", 0)) > now)
+        return true;
+    return false;
+  }
+
+  void highlight(TextView b, boolean active, int accent) {
+    b.setSelected(active);
+    if (!active) return;
+    GradientDrawable d = fill(0xff493043, 16);
+    d.setStroke(dp(2), accent);
+    b.setTextColor(accent);
+    b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), d, null));
+  }
+
+  int estimatedSpeed(String k) {
+    if (!group(k)) return prefs.contains(k + "mode") ? -1 : prefs.getInt(k + "speed", -1);
+    int last = prefs.getInt(k + "speed", -1);
+    for (int i = -1; i <= 6; i++) {
+      int n = i == -1 ? last : i;
+      if (n >= 0
+          && every(
+              k,
+              id ->
+                  !prefs.contains(id + "mode")
+                      && prefs.getInt(id + "speed", -1) == (maxSpeed(id) == 3 ? (n + 1) / 2 : n)))
+        return n;
+    }
+    return -1;
+  }
+
+  String displayedRoom;
+
   void render() {
+    String lastRoom = displayedRoom;
+    int beforeBrightness = dialView == null ? -1 : dialView.displayed();
+    int beforeWarmth = warmthView == null ? -1 : warmthView.getProgress();
+    float beforeSpeed = fanSlider == null ? -1 : fanSlider.position;
+    displayedRoom = null;
+    dialView = null;
+    warmthView = null;
+    roomHeader = null;
+    fanSlider = null;
+    refreshAfterSlide = false;
     root.removeAllViews();
     root.setPadding(0, 0, 0, dp(20));
     List<String> keys = rooms();
@@ -259,7 +340,7 @@ public class MainActivity extends Activity {
         empty
             ? Math.min(dp(340), Math.max(dp(176), height - dp(445)))
             : Math.min(dp(358), Math.max(dp(202), height - dp(493)));
-    FrameLayout header = new FrameLayout(this);
+    RoomHeader header = roomHeader = new RoomHeader(this);
     if (split) {
       root.setPadding(0, 0, 0, 0);
       header.setMinimumHeight(dp(266));
@@ -307,6 +388,7 @@ public class MainActivity extends Activity {
           new BrightnessDial(this, prefs.getInt(k + "Brightness", 85), n -> dial(k, n));
       FrameLayout.LayoutParams pos = new FrameLayout.LayoutParams(size, size, Gravity.CENTER);
       pos.topMargin = -dp(6);
+      dialView = dial;
       header.addView(dial, pos);
       for (boolean plus : new boolean[] {false, true}) {
         LinearLayout side = box(null, true);
@@ -348,17 +430,7 @@ public class MainActivity extends Activity {
         p.setMargins(dp(4), dp(4), dp(4), dp(4));
         dots.addView(dot, p);
       }
-      header.setOnTouchListener(
-          new View.OnTouchListener() {
-            float x;
-
-            public boolean onTouch(View v, MotionEvent e) {
-              if (e.getAction() == 0) x = e.getX();
-              if (e.getAction() == 1 && Math.abs(e.getX() - x) > dp(50))
-                changeRoom(keys, index, e.getX() < x ? 1 : -1);
-              return true;
-            }
-          });
+      header.page = dir -> changeRoom(keys, index, dir);
     }
     LinearLayout l = box(root, false);
     if (split) {
@@ -386,7 +458,10 @@ public class MainActivity extends Activity {
     }
     LinearLayout scenes = box(l, true);
     for (String s : new String[] {"Night", "Relax", "Focus"}) {
-      boolean on = !s.equals("Night") && s.equals(prefs.getString(k + "scene", ""));
+      boolean on =
+          s.equals("Night")
+              ? every(k, id -> prefs.getBoolean(id + "nightActive", false))
+              : s.equals(prefs.getString(k + "scene", ""));
       TextView t =
           action(
               scenes,
@@ -396,12 +471,13 @@ public class MainActivity extends Activity {
                 if (s.equals("Night")) extra(k, 35, 0);
                 else applyScene(k, s);
               });
-      if (!on) t.setBackgroundColor(0);
+      t.setBackground(null);
       t.setTypeface(Typeface.DEFAULT);
       t.setTextSize(compact ? 14 : 16);
-      t.setTextColor(on ? BG : MINT);
+      t.setTextColor(MINT);
       t.setCompoundDrawables(
-          null, icon(s.toLowerCase(Locale.ROOT), compact ? 23 : 29, on ? BG : MINT), null, null);
+          null, icon(s.toLowerCase(Locale.ROOT), compact ? 23 : 29, on ? GOLD : MINT), null, null);
+      t.setSelected(on);
       if (!s.equals("Night"))
         t.setOnLongClickListener(
             v -> {
@@ -428,12 +504,7 @@ public class MainActivity extends Activity {
     desc.setOnClickListener(v -> correct(k));
     lightSwitch(light, k);
     light.addView(new View(this), dp(14), dp(1));
-    TextView off = action(light, "Fan + light off", GOLD, () -> extra(k, 111, 0));
-    off.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.7f));
-    off.setCompoundDrawables(icon("power", 18, BG), null, null, null);
-    off.setCompoundDrawablePadding(dp(3));
-    off.setTextSize(14);
-    off.setPadding(dp(8), 0, dp(8), 0);
+    powerIcon(light, "Fan + light off", () -> extra(k, 111, 0));
     if (correcting) correction(l, k);
     slider(l, k, "Warmth", 50, 0);
     View divider = new View(this);
@@ -444,54 +515,73 @@ public class MainActivity extends Activity {
         .setLayoutParams(new LinearLayout.LayoutParams(0, dp(49), 1));
     countdown = label(speedTitle, fanDetail(k), 13, MINT);
     countdown.setMaxWidth(dp(152));
-    LinearLayout speeds = box(l, true);
-    speeds.setBackground(fill(0x18ffffff, 15));
     int max = maxSpeed(k);
-    for (int i = 0; i <= max; i++) {
-      int n = i;
-      boolean active = prefs.getInt(k + "speed", -1) == i;
-      TextView t =
-          action(
-              speeds,
-              n == 0 ? "Off" : "" + n,
-              active ? MINT : CHIP,
-              () -> {
-                if (!radio.ready(false)) return;
-                speed(k, n);
-                prefs.edit().putInt(k + "speed", n).remove(k + "scene").apply();
-                render();
-              });
-      if (!active) t.setBackgroundColor(0);
-      t.setTypeface(Typeface.DEFAULT);
-      t.setMinHeight(dp(48));
-      t.setMinWidth(0);
-      ((LinearLayout.LayoutParams) t.getLayoutParams()).setMargins(0, 0, 0, 0);
-    }
+    TextView readout = countdown;
+    fanSlider =
+        new FanSpeedSlider(
+            this,
+            max,
+            estimatedSpeed(k),
+            n -> {
+              if (n >= 0) readout.setText(n == 0 ? "Off" : "Speed " + n);
+              else {
+                readout.setText(fanDetail(k));
+                if (readout == countdown) finishSlide();
+              }
+            },
+            n -> {
+              if (!radio.ready(false)) {
+                refreshAfterSlide = true;
+                return;
+              }
+              speed(k, n);
+              SharedPreferences.Editor edit = prefs.edit().remove(k + "scene");
+              if (group(k)) edit.putInt(k + "speed", n);
+              for (String id : targets(k)) edit.remove(id + "ramp");
+              edit.apply();
+            });
+    l.addView(fanSlider, new LinearLayout.LayoutParams(-1, dp(49)));
     boolean showModes = split && height >= dp(740);
     LinearLayout pair = box(l, true);
-    action(
-        pair,
-        advanced && !showModes ? "Close modes" : "Fan modes",
-        (showModes ? !timers : advanced) ? MINT : CHIP,
-        () -> {
-          advanced = !showModes && !advanced;
-          timers = false;
-          render();
-          reveal();
-        });
-    action(
-        pair,
-        timers && !showModes ? "Close timer" : "Off timer",
-        timers ? MINT : CHIP,
-        () -> {
-          timers = showModes || !timers;
-          advanced = false;
-          render();
-          reveal();
-        });
+    TextView modesButton =
+        action(
+            pair,
+            advanced && !showModes ? "Close modes" : "Fan modes",
+            (showModes ? !timers : advanced) ? MINT : CHIP,
+            () -> {
+              advanced = !showModes && !advanced;
+              timers = false;
+              render();
+              reveal();
+            });
+    TextView timerButton =
+        action(
+            pair,
+            timers && !showModes ? "Close timer" : "Off timer",
+            timers ? MINT : CHIP,
+            () -> {
+              timers = showModes || !timers;
+              advanced = false;
+              render();
+              reveal();
+            });
+    highlight(
+        modesButton,
+        targets(k).stream()
+            .anyMatch(id -> prefs.contains(id + "mode") || prefs.getLong(id + "ramp", 0) > 0),
+        GOLD);
+    timerButtonView = timerButton;
+    highlight(timerButton, hasTimer(k), GOLD);
     if (!timers && (advanced || showModes)) fanPanel(l, k);
     if (timers) timerPanel(l, k);
     if (!group(k)) savedButtons(l, k);
+    displayedRoom = k;
+    String origin = prefs.getString(k + "origin", "");
+    if (k.equals(lastRoom) && ("Remote".equals(origin) || "Linked phone".equals(origin))) {
+      dialView.follow(beforeBrightness);
+      warmthView.follow(beforeWarmth);
+      fanSlider.follow(beforeSpeed);
+    }
     status = hint(l, "Tap Light to correct its estimate.");
     status.setGravity(17);
   }
@@ -580,6 +670,7 @@ public class MainActivity extends Activity {
               .putString(id + "origin", "Corrected")
               .putLong(id + "changed", now)
               .remove(id + "scene");
+      e.remove(id + "nightActive");
       PhoneSync.stamp(e, id, now, 0);
       e.apply();
       PhoneSync.freeze(prefs, id, 0);
@@ -613,6 +704,17 @@ public class MainActivity extends Activity {
     advanced = timers = correcting = false;
     selected = keys.get((i + dir + keys.size()) % keys.size());
     render();
+    if (roomHeader != null) {
+      roomHeader.setTranslationX(dir * dp(42));
+      roomHeader.setAlpha(.68f);
+      roomHeader
+          .animate()
+          .translationX(0)
+          .alpha(1)
+          .setDuration(210)
+          .setInterpolator(new android.view.animation.DecelerateInterpolator())
+          .start();
+    }
   }
 
   void arrow(LinearLayout row, String s, List<String> keys, int i, int dir) {
@@ -721,12 +823,12 @@ public class MainActivity extends Activity {
     cycle.setGravity(17);
     cycle.setMinHeight(dp(38));
     cycle.setOnClickListener(vw -> cycle(k));
-    SeekBar bar = new SeekBar(this);
+    WarmthSlider bar = warmthView = new WarmthSlider(this);
     bar.setMin(min);
     bar.setMax(100);
     bar.setProgress(v);
     bar.setContentDescription(title);
-    bar.setPadding(dp(11), 0, dp(11), 0);
+    bar.setPadding(dp(16), 0, dp(16), 0);
     bar.setSplitTrack(false);
     GradientDrawable track =
         new GradientDrawable(
@@ -746,7 +848,7 @@ public class MainActivity extends Activity {
     layers.getDrawable(1).setLevel((v - min) * 10000 / (100 - min));
     bar.setMaxHeight(dp(11));
     bar.setMinHeight(dp(11));
-    GradientDrawable thumb = fill(Color.WHITE, 10);
+    GradientDrawable thumb = fill(Color.TRANSPARENT, 10);
     thumb.setSize(dp(20), dp(20));
     bar.setThumb(thumb);
     LinearLayout trackRow = box(l, true);
@@ -776,11 +878,13 @@ public class MainActivity extends Activity {
 
           public void onStopTrackingTouch(SeekBar s) {
             dragging = false;
+            if (bar.cancelled && bar.lift.active) return;
             if (radio.ready(false)) {
               prefs.edit().putInt(k + title, s.getProgress()).remove(k + "scene").apply();
               tone(k);
             }
-            render();
+            if (sliding()) refreshAfterSlide = true;
+            else render();
           }
         });
   }
@@ -964,7 +1068,8 @@ public class MainActivity extends Activity {
       prefs.edit().putInt(k + "Brightness", n).remove(k + "scene").apply();
       tone(k);
     }
-    render();
+    if (sliding()) refreshAfterSlide = true;
+    else render();
   }
 
   void confirm(String title, String body, String ok, Runnable run) {
@@ -1310,6 +1415,10 @@ public class MainActivity extends Activity {
   final Runnable refreshHome =
       () -> {
         readEstimates();
+        if (sliding()) {
+          refreshAfterSlide = true;
+          return;
+        }
         if (feedback == null && !holding && this.editingGroup == null && discovered == null)
           render();
       };
@@ -1326,11 +1435,15 @@ public class MainActivity extends Activity {
           radio.state.expire(System.currentTimeMillis());
           if (linkLabel != null && selected != null) linkLabel.setText(linkStatus(selected));
           if (house && editingGroup == null) render();
-          else if (countdown != null && selected != null) countdown.setText(fanDetail(selected));
+          else if (countdown != null && selected != null && !sliding()) {
+            if (timerButtonView != null && timerButtonView.isSelected() != hasTimer(selected))
+              render();
+            else countdown.setText(fanDetail(selected));
+          }
           root.postDelayed(this, 15000);
         }
       };
-  TextView countdown;
+  TextView countdown, timerButtonView;
 
   public void onStart() {
     isStarted = true;
@@ -1464,10 +1577,9 @@ public class MainActivity extends Activity {
         SyncService.active == null ? "Enable sync" : syncTitle(),
         SyncService.active == null ? GOLD : MINT,
         this::sync);
-    action(
+    powerIcon(
         actions,
         "All off",
-        CHIP,
         () ->
             confirm(
                 "All devices",
@@ -1527,7 +1639,7 @@ public class MainActivity extends Activity {
           () -> {
             if (radio.ready(false)) speed(id, 0);
           });
-      action(buttons, "Fan + light off", CHIP, () -> extra(id, 111, 0));
+      powerIcon(buttons, "Fan + light off · " + title(id), () -> extra(id, 111, 0));
     }
     panelParent = index++ % 2 == 0 ? left : right;
     LinearLayout groups = panel();
@@ -2243,6 +2355,7 @@ public class MainActivity extends Activity {
                           .remove(k + "ramp")
                           .putString(k + "origin", "Corrected")
                           .putLong(k + "changed", now);
+                  e.remove(k + "normalActive");
                   PhoneSync.stamp(e, k, now, 3);
                   e.apply();
                   PhoneSync.freeze(prefs, k, 3);
@@ -2265,15 +2378,34 @@ public class MainActivity extends Activity {
 
   void fanPanel(LinearLayout l, String k) {
     LinearLayout row = box(l, true);
-    String mode = prefs.getString(k + "mode", "");
-    action(row, "Normal", mode.isEmpty() ? MINT : CHIP, () -> extra(k, 51, 0));
-    action(row, "Breeze", mode.equals("Breeze") ? MINT : CHIP, () -> extra(k, 51, 2));
-    action(row, "Sleep", mode.equals("Sleep") ? MINT : CHIP, () -> extra(k, 51, 1));
-    action(l, "Slow down every 15 min", CHIP, () -> ramp(k));
+    for (String mode : new String[] {"Normal", "Breeze", "Sleep"}) {
+      int arg = mode.equals("Breeze") ? 2 : mode.equals("Sleep") ? 1 : 0;
+      boolean active =
+          every(
+              k,
+              id ->
+                  arg == 0
+                      ? !prefs.contains(id + "mode")
+                          && (prefs.getInt(id + "speed", -1) > 0
+                              || prefs.getBoolean(id + "normalActive", false))
+                      : mode.equals(prefs.getString(id + "mode", "")));
+      highlight(action(row, mode, CHIP, () -> extra(k, 51, arg)), active, MINT);
+    }
+    highlight(
+        action(l, "Slow down every 15 min", CHIP, () -> ramp(k)),
+        every(k, id -> prefs.getLong(id + "ramp", 0) > 0),
+        MINT);
     hint(l, "Wait for the blades to stop before changing direction.");
     LinearLayout dir = box(l, true);
-    action(dir, "Forward", CHIP, () -> extra(k, 21, 0));
-    action(dir, "Reverse", CHIP, () -> extra(k, 21, 1));
+    for (boolean reverse : new boolean[] {false, true})
+      highlight(
+          action(dir, reverse ? "Reverse" : "Forward", CHIP, () -> extra(k, 21, reverse ? 1 : 0)),
+          every(
+              k,
+              id ->
+                  prefs.contains(id + "reverse")
+                      && prefs.getBoolean(id + "reverse", false) == reverse),
+          MINT);
     small(
         l,
         "Toggle direction",
@@ -2348,11 +2480,22 @@ public class MainActivity extends Activity {
     for (String n : looks) entries.add("#" + n);
     for (String s : entries) {
       LinearLayout row = box(card, true);
-      action(
-          row,
-          s.equals("Night") ? "Saved Night" : s.replaceFirst("^#", ""),
-          s.equals(prefs.getString(k + "scene", "")) ? GOLD : CHIP,
-          () -> applyScene(k, s));
+      TextView preset =
+          action(
+              row,
+              s.equals("Night") ? "Saved Night" : s.replaceFirst("^#", ""),
+              CHIP,
+              () -> applyScene(k, s));
+      preset.setSelected(s.equals(prefs.getString(k + "scene", "")));
+      preset.setBackground(null);
+      if (s.equals("Night") || s.equals("Relax") || s.equals("Focus")) {
+        preset.setCompoundDrawables(
+            icon(s.toLowerCase(Locale.ROOT), 24, preset.isSelected() ? GOLD : MINT),
+            null,
+            null,
+            null);
+        preset.setCompoundDrawablePadding(dp(6));
+      } else if (preset.isSelected()) preset.setTextColor(GOLD);
       small(row, "Edit", () -> editScene(s));
       if (s.startsWith("#"))
         small(

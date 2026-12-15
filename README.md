@@ -25,20 +25,24 @@ FanPilot uses the current Android window width. Remote stacks the photo and cont
 If you have build 1, install the latest build over it once and configure updates for this repository. The package and signing identity are unchanged. The old update token is not used. You can revoke it if no other app needs it.
 
 * Tap the room name to switch targets. Choose **Create group**, enter a name, select fixtures and save. **All devices** appears with two or more fixtures and includes future additions. Edit or delete a saved group in House. A fixture can belong to several groups.
-* Drag the illuminated arc to set brightness. Release to broadcast. Use the warmth slider for the color mix. Tap the switch for light power. Some remotes interpret both as a toggle.
+* Swipe left or right across the room photo or dial center to switch rooms. Drag the illuminated arc to set brightness. Release to broadcast. Use the warmth slider for the color mix. Tap the switch for light power. Some remotes interpret both as a toggle.
 * Hold **Relax** or **Focus** to save the current brightness and warmth and select a fan speed, stop, or leave it unchanged. Tap a scene to turn on the light and apply it. Each group and each fixture has its own scenes.
 * Select a room or group and open Settings → Room photo. Take photo opens the system camera. Confirm the shot to see the new background on Remote. Choose photo opens your existing images. Cancel keeps your previous background. Reset photo restores the default. FanPilot keeps a resized camera copy in private app storage and removes it when replaced or reset. The camera app may keep its own copy.
 * A group uses six speed steps. A three-speed fan maps steps 1–2, 3–4 and 5–6 to low, medium and high. Each receiver gets its own broadcast. Keep the app open and nearby until the queue finishes. Large groups take longer. Group settings show your last selection for that group. Individual actions or external remotes can change the actual state.
 
-## FanPilot 2.0
+## FanPilot 2.6
 
-Use the bottom tabs to switch between **Remote**, **House**, **Scenes** and **Settings**. Tap a room in House to open its remote. The light switch uses the last estimate. When the estimate is mixed or unknown, the first tap requests On. Tap **Light** to correct the estimate or send light off directly. **Fan + light off** targets the selected device or group. The **All off** action on House asks before switching off the whole home. Scroll to the end of Settings to remove the selected fixture.
+Use the bottom tabs to switch between **Remote**, **House**, **Scenes** and **Settings**. Tap a room in House to open its remote. The light switch uses the last estimate. When the estimate is mixed or unknown, the first tap requests On. Tap **Light** to correct the estimate or send light off directly. The round power icon turns off the selected fan and light together. The power icon at the top of House asks for confirmation before turning off the whole home. Scroll to the end of Settings to remove the selected fixture.
 
 ### Remote controls
 
+* Tap a speed or drag the glass selector. Release to snap to the nearest step and request that speed. Sliding through other values sends no commands. Off stops the fan alone. Selecting a manual speed ends gradual slowdown. An empty track means no single speed is known.
+* The brightness dial, warmth thumb and fan selector lift and settle when you adjust them. Incoming changes from a linked phone or a recognized remote animate on the visible fixture with background sync enabled. The animation never sends a command back. A gesture in progress takes priority.
+* Peach icon strokes indicate the active light preset. Outlines indicate estimated fan modes, direction and active timers. A filled Fan modes or Off timer tab shows which panel is open. An outline can remain visible when that panel is closed.
+
 * **Night light** sends the remote’s native night command. Customized Night presets from earlier versions appear under **Scenes** as **Saved Night**. Hold the minus and plus controls beside the dial or warmth slider for repeated adjustments. **Cycle color** sends the remote’s warm, cool or neutral command.
 * Stop the fan and wait for the blades to stop before changing direction in **Fan modes**. A direction toggle may start the fan. **Breeze** selects natural wind. **Fan modes** also offers sleep mode, gradual slowdown to speed 1 and normal mode. The experimental beep toggle is in Settings. Choose speed 2 or higher before gradual slowdown.
-* **Off timer** offers fixture presets from 15 minutes through four hours, including two hours. Cancellation requests a zero-minute timer. Verify the result on the fixture. **Custom**, six and eight hours are phone timers that send All off to the chosen targets. The countdown is an estimate. **Fan + light off** controls both light and fan.
+* **Off timer** offers fixture presets from 15 minutes through four hours, including two hours. Cancellation requests a zero-minute timer. Verify the result on the fixture. **Custom**, six and eight hours are phone timers that send All off to the chosen targets. The countdown is an estimate. The power icon controls both light and fan.
 * With sync active choose **Settings → Learn a button** on an individual fixture. Press a supported button on the linked remote and name it. Find it under **Saved buttons** on the remote. Setup and unpair commands are excluded. Use Auto detect for wall-switch pairing.
 * Choose **Settings → Use for home screen widget**, then add FanPilot from Android’s widget picker. All widget instances share one room or group. Tap its title to open House. Add the FanPilot tile using Android’s Quick Settings editor to open House.
 

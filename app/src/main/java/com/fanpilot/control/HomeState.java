@@ -143,6 +143,10 @@ final class HomeState {
         || cmd == 51
         || cmd == 33 && a != 0
         || cmd >= 4 && cmd <= 7) e.remove(id + "scene");
+    for (int field : fields) {
+      if (field <= 2) e.putBoolean(id + "nightActive", cmd == 35);
+      if (field == 3) e.putBoolean(id + "normalActive", cmd == 51 && a == 0);
+    }
     PhoneSync.stamp(e, id, now, fields);
     e.putString(id + "origin", heard ? "Remote" : "This phone")
         .putLong(id + "changed", now)
@@ -172,11 +176,11 @@ final class HomeState {
       boolean light = prefs.getLong(id + "stamp0", 0) < end,
           fan = prefs.getLong(id + "stamp3", 0) < end;
       if (light) {
-        e.remove(id + "estimate");
+        e.remove(id + "nightActive").remove(id + "estimate");
         PhoneSync.stamp(e, id, end, 0);
       }
       if (fan) {
-        e.remove(id + "mode").remove(id + "speed").remove(id + "ramp");
+        e.remove(id + "normalActive").remove(id + "mode").remove(id + "speed").remove(id + "ramp");
         PhoneSync.stamp(e, id, end, 3);
       }
       if (light || fan) e.remove(id + "scene");
