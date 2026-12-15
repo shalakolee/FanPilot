@@ -2,7 +2,7 @@
 
 FanPilot is an open-source Android remote for compatible Bluetooth ceiling fans and lights. It supports handheld remotes, room groups, local schedules, and optional phone sync over Wi-Fi. FanPilot is licensed under [GPLv3](LICENSE).
 
-[Download FanPilot for Android](https://raw.githubusercontent.com/shalakolee/FanPilot/main/downloads/FanPilot-20.apk) · [Release notes](https://github.com/shalakolee/FanPilot/releases)
+[Download FanPilot for Android](https://raw.githubusercontent.com/shalakolee/FanPilot/main/downloads/FanPilot-21.apk) · [Release notes](https://github.com/shalakolee/FanPilot/releases)
 
 **Security notice** — A user reported “Harmful app blocked” for build 4. The cause remains unresolved. The Bluetooth changes in later builds do not resolve that warning. Keep Play Protect enabled and do not proceed past a security block.
 
@@ -23,7 +23,7 @@ Start here if your fixture works with [FanLamp Pro](https://play.google.com/stor
 
 ## Screenshots
 
-FanPilot 2.8 rendered with Robolectric using Android 14 and sample rooms. The same remote adapts to a wider screen when you unfold the phone.
+FanPilot 2.9 rendered with Robolectric using Android 14 and sample rooms. The same remote adapts to a wider screen when you unfold the phone.
 
 <p>
   <img src="docs/screenshots/remote.png" width="30%" alt="Room remote with glass brightness dial, white temperature and fan controls">
@@ -33,7 +33,19 @@ FanPilot 2.8 rendered with Robolectric using Android 14 and sample rooms. The sa
 
 <img src="docs/screenshots/foldable-rgb.png" width="75%" alt="Unfolded layout with room photo and RGB color sliders side by side">
 
-## RGB lighting
+## Optional controls
+
+Select a single fixture and open **Settings → Optional controls**. Each feature is hidden by default. Showing a control sends no command. You can enable any combination of the three.
+
+* **Auxiliary light** adds independent On and Off buttons below the white light controls for a secondary lamp.
+* **Fan oscillation** adds On and Off below fan speed. Use this for a fan that swings side to side. The blade direction controls are separate.
+* **RGB lighting** adds the color picker described below.
+
+<img src="docs/screenshots/optional.png" width="65%" alt="Auxiliary light and oscillation controls enabled for one room">
+
+The auxiliary and oscillation buttons show estimates based on commands from this phone or a recognized remote. An unselected pair means the state is unknown. These controls apply to one fixture at a time and do not sync over Wi-Fi. Packets match published examples, but both features still need physical testing on compatible fixtures.
+
+### RGB lighting
 
 Select a single room and turn on **Settings → RGB lighting** to show the color controls. This setting sends nothing to the fixture. Leave it off for white-only lights.
 
@@ -45,7 +57,7 @@ RGB settings are local to the individual room on this phone. Groups, saved scene
 
 A static review of FanLamp Pro 1.4.7 with Rea found Bluetooth advertising commands for RGB color (`0x22` with red, green and blue bytes), automatic cycling (`0x1E` and `0x1F`) and a separate RGB power method (`0x1C` with a power flag). The power method appears in the Android bridge, but its use by the original interface is unconfirmed. [Reference packets](https://github.com/NicoIIT/ha-ble-adv/blob/aa900ec303760c15b0fa2b9b0ff83c4f16897a34/tests/codecs/test_fanlamp.py#L468-L532) cover fixed color and cycling.
 
-* FanLamp Pro also has controls for a separate auxiliary lamp and fan oscillation on some models. FanPilot lacks dedicated controls for both. Oscillation moves the fan from side to side and differs from reversing blade direction.
+* FanPilot 2.9 adds the auxiliary light (`0x12` and `0x13`) and oscillation (`0x16` with a power flag) commands found in the same review.
 * FanLamp Pro includes QR transfer of pairing data and receiver unpairing. FanPilot can sync estimates between phones. Removing a room deletes its local record and leaves the physical receiver paired.
 * The Android bridge also names heating, temperature, ventilation and swing functions. The review found no evidence that a standard fan exposes those options or reports live state.
 
@@ -91,7 +103,9 @@ Use the bottom tabs to switch between **Remote**, **House**, **Scenes** and **Se
 
 ### Background sync and routines
 
-Choose **House → Enable sync**, allow Nearby devices and notifications, and keep Bluetooth on. A connected-device foreground service listens for matching Bluetooth remote commands even after leaving the app. Stop from the notification or the sync button. After a restart, force stop or Android battery restriction, check the sync button and re-enable if necessary. A previously copied fixture may need **Learn with this fixture** once.
+Choose **House → Enable sync**, allow Nearby devices and notifications, and keep Bluetooth on. A connected-device foreground service listens for matching Bluetooth remote commands even after leaving the app. Stop from the notification or the sync button. Starting with 2.9, enable sync once after upgrading from an older build. FanPilot saves the choice and tries to resume after a phone restart, an app update or reopening the app. Stop in the app or notification to keep it off. Removing the last fixture also turns it off.
+
+Android can block a background start or suspend an app. After a force stop, reopen FanPilot. If **Sync paused** appears, check Nearby devices, notifications and battery restrictions, then choose **Resume sync**. **Reconnecting** means the service is running and waiting for Bluetooth. A previously copied fixture may need **Learn with this fixture** once.
 
 With 2.3, learning another remote keeps earlier links. Settings → Clear extra remotes removes the additional links for that fixture. The listener retries after Bluetooth restarts and drops delayed and repeated packets. House shows the last change source and time. Tap the Light label on Remote to correct light power or a single fan speed without transmitting a command. Changing a fan estimate stops its local slowdown ramp. When an on-fixture timer elapses, older light and speed estimates become unknown. A newer command or correction wins.
 

@@ -71,6 +71,14 @@ final class HomeState {
       refresh();
       return;
     }
+    if (Protocol.auxiliary(cmd) || cmd == Protocol.OSCILLATE) {
+      boolean aux = Protocol.auxiliary(cmd);
+      String feature = aux ? "aux" : "osc";
+      if (!prefs.getBoolean(id + feature + "Enabled", false) || (!aux && a != 0 && a != 1)) return;
+      e.putBoolean(id + feature + "On", aux ? cmd == Protocol.AUX_ON : a == 1).apply();
+      refresh();
+      return;
+    }
     switch (cmd) {
       case 9:
         if (!prefs.contains(p)) return;
@@ -83,6 +91,7 @@ final class HomeState {
         fields = new int[] {0};
         break;
       case 111:
+        e.putBoolean(id + "auxOn", false).putBoolean(id + "oscOn", false);
         e.putBoolean(id + "rgbOn", false).putBoolean(id + "rgbCycle", false);
         fields = new int[] {0, 3};
         e.putBoolean(p, false)
@@ -99,6 +108,7 @@ final class HomeState {
       case 49:
         if (x < 0 || x > prefs.getInt(id + "max", 6)) return;
         fields = new int[] {3};
+        if (x == 0) e.putBoolean(id + "oscOn", false);
         if (x == 0 || heard) e.remove(id + "ramp");
         e.putInt(speed, x).remove(mode);
         break;

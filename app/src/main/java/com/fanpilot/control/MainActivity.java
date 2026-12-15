@@ -373,7 +373,7 @@ public class MainActivity extends Activity {
           label(
               top,
               SyncService.active == null
-                  ? "Sync off"
+                  ? (SyncRestore.enabled(this) ? "Sync paused" : "Sync off")
                   : SyncService.active.scan == null ? "Reconnecting" : "Sync on",
               14,
               INK);
@@ -511,6 +511,7 @@ public class MainActivity extends Activity {
     powerIcon(light, "Fan + light off", () -> extra(k, 111, 0));
     if (correcting) correction(l, k);
     slider(l, k, "Warmth", 50, 0);
+    optionalControl(l, k, "aux", "Auxiliary light");
     if (!group(k) && prefs.getBoolean(k + "rgbEnabled", false)) {
       rgb = new RgbControls(this, l, k);
       if (k.equals(lastRoom)
@@ -551,6 +552,7 @@ public class MainActivity extends Activity {
               edit.apply();
             });
     l.addView(fanSlider, new LinearLayout.LayoutParams(-1, dp(49)));
+    optionalControl(l, k, "osc", "Oscillation");
     boolean showModes = split && height >= dp(740);
     LinearLayout pair = box(l, true);
     TextView modesButton =
@@ -1064,8 +1066,7 @@ public class MainActivity extends Activity {
         }
     e.apply();
     Panel.update(this);
-    if (devices().isEmpty() && SyncService.active != null)
-      stopService(new Intent(this, SyncService.class));
+    if (devices().isEmpty()) stopSync();
     render();
   }
 
@@ -1460,6 +1461,7 @@ public class MainActivity extends Activity {
     super.onStart();
     radio.state.expire(System.currentTimeMillis());
     HomeState.listener = refreshHome;
+    SyncRestore.resume(this);
     refreshHome.run();
     root.postDelayed(tick, 15000);
   }
@@ -1483,7 +1485,7 @@ public class MainActivity extends Activity {
 
   String syncTitle() {
     return SyncService.active == null
-        ? "Enable background sync"
+        ? (SyncRestore.enabled(this) ? "Resume sync" : "Enable background sync")
         : SyncService.active.scan == null ? "Sync · reconnecting" : "Sync · listening";
   }
 
@@ -1494,14 +1496,15 @@ public class MainActivity extends Activity {
           "Listening, phone timers, sleep ramps and routines will pause. Fixture timers run"
               + " independently.",
           "Stop",
-          () -> stopService(new Intent(this, SyncService.class)));
+          this::stopSync);
       return;
     }
     confirm(
         "Background sync",
         "Listen for saved remotes, sync linked phones on Wi-Fi and run routines while FanPilot is"
-            + " closed. This uses Bluetooth and battery. Android may delay or stop the service."
-            + " Stop it here or from the notification.",
+            + " closed. Sync resumes after restarts and app updates. This uses Bluetooth and"
+            + " battery. Android may delay or stop the service. Stop it here or from the"
+            + " notification.",
         "Enable",
         () ->
             withBluetooth(
@@ -1519,12 +1522,17 @@ public class MainActivity extends Activity {
                         })));
   }
 
+  void stopSync() {
+    prefs.edit().putBoolean(SyncRestore.ENABLED, false).apply();
+    stopService(new Intent(this, SyncService.class));
+    render();
+  }
+
   void startSync() {
-    try {
-      startForegroundService(new Intent(this, SyncService.class));
-    } catch (Exception e) {
-      note("Open FanPilot and check Nearby devices permission.");
-    }
+    prefs.edit().putBoolean(SyncRestore.ENABLED, true).apply();
+    boolean started = SyncRestore.resume(this);
+    render();
+    if (!started) note("Sync paused. Check Nearby devices, notifications and battery settings.");
   }
 
   String fanDetail(String k) {
@@ -1584,7 +1592,7 @@ public class MainActivity extends Activity {
     LinearLayout actions = box(root, true);
     action(
         actions,
-        SyncService.active == null ? "Enable sync" : syncTitle(),
+        SyncService.active == null && !SyncRestore.enabled(this) ? "Enable sync" : syncTitle(),
         SyncService.active == null ? GOLD : MINT,
         this::sync);
     powerIcon(
@@ -2051,6 +2059,41 @@ public class MainActivity extends Activity {
 
   LinearLayout addPanel;
 
+  void option(LinearLayout card, String k, String feature, String title) {
+    String key = k + feature + "Enabled";
+    boolean enabled = prefs.getBoolean(key, false);
+    action(
+        card,
+        title + " · " + (enabled ? "On" : "Off"),
+        enabled ? MINT : CHIP,
+        () -> {
+          prefs.edit().putBoolean(key, !enabled).remove(k + feature + "On").apply();
+          render();
+        });
+  }
+
+  void optionalControl(LinearLayout parent, String k, String feature, String title) {
+    if (group(k) || !prefs.getBoolean(k + feature + "Enabled", false)) return;
+    LinearLayout row = box(parent, true);
+    label(row, title, 15, INK).setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.8f));
+    String state = k + feature + "On";
+    for (boolean on : new boolean[] {true, false}) {
+      boolean selected = prefs.contains(state) && prefs.getBoolean(state, false) == on;
+      TextView button =
+          action(
+              row,
+              on ? "On" : "Off",
+              selected ? MINT : CHIP,
+              () -> {
+                if (feature.equals("aux"))
+                  radio.send(k, on ? Protocol.AUX_ON : Protocol.AUX_OFF, 0, 0, 0);
+                else radio.send(k, Protocol.OSCILLATE, on ? 1 : 0, 0, 0);
+              });
+      button.setContentDescription(title + (on ? " on" : " off"));
+      button.setSelected(selected);
+    }
+  }
+
   void settingsPage(String k) {
     pageTitle("Settings", null);
     LinearLayout secondary = columns(), primary = panelParent;
@@ -2082,16 +2125,12 @@ public class MainActivity extends Activity {
               render();
               scroll.scrollTo(0, 0);
             });
-        boolean enabled = prefs.getBoolean(k + "rgbEnabled", false);
-        action(
-            card,
-            "RGB lighting · " + (enabled ? "On" : "Off"),
-            enabled ? MINT : CHIP,
-            () -> {
-              prefs.edit().putBoolean(k + "rgbEnabled", !enabled).apply();
-              render();
-            });
-        hint(card, "Show experimental color controls for this room. Requires an RGB light.");
+        section(card, "Optional controls");
+        hint(
+            card, "Show only the features this fixture supports. These controls are experimental.");
+        option(card, k, "rgb", "RGB lighting");
+        option(card, k, "aux", "Auxiliary light");
+        option(card, k, "osc", "Fan oscillation");
         section(card, "Fan speeds");
         LinearLayout levels = box(card, true);
         for (int max : new int[] {3, 6})
@@ -2137,6 +2176,13 @@ public class MainActivity extends Activity {
       section(bg, "Remote sync");
       hint(bg, "Follow saved remotes, sync linked phones and run schedules.");
       action(bg, syncTitle(), SyncService.active == null ? CHIP : MINT, this::sync);
+      if (SyncService.active == null && SyncRestore.enabled(this)) {
+        hint(
+            bg,
+            "Sync is saved but paused. Check Nearby devices, notification permissions and battery"
+                + " settings.");
+        small(bg, "Turn off background sync", this::stopSync);
+      }
       if (!group(k)) {
         phoneCard(k);
         panelParent = primary;

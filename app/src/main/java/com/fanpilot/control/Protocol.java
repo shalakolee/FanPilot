@@ -126,6 +126,12 @@ final class Protocol {
     return String.format(Locale.ROOT, "A-%08X", id);
   }
 
+  static final int AUX_ON = 0x12, AUX_OFF = 0x13, OSCILLATE = 0x16;
+
+  static boolean auxiliary(int cmd) {
+    return cmd == AUX_ON || cmd == AUX_OFF;
+  }
+
   static final int RGB_POWER = 0x1c, RGB_START = 0x1e, RGB_STOP = 0x1f, RGB_COLOR = 0x22;
 
   static boolean rgbCommand(int cmd) {
@@ -143,7 +149,7 @@ final class Protocol {
     ByteBuffer buf = ByteBuffer.allocate(26);
     byte[] b = buf.array();
     if (v == 1) {
-      if (cmd == 21 || cmd == 51 || cmd == 65) {
+      if (cmd == OSCILLATE || cmd == 21 || cmd == 51 || cmd == 65) {
         if (cmd == 65 && prefix != Remote.SHORT && prefix != Remote.ZERO) cmd = 81;
         x = a;
       }
@@ -157,7 +163,7 @@ final class Protocol {
         if (y == 6) cmd = 50;
       }
       // V1 carries the RGB triplet in place of the usual two arguments and marker.
-      int last = 0x83;
+      int last = auxiliary(cmd) ? 0 : 0x83;
       if (rgbCommand(cmd)) {
         last = y;
         y = x;
@@ -206,7 +212,7 @@ final class Protocol {
       whiten(b, false);
       if ((short) crc(b, 10, 14, 0xa5be) != buf.getShort(24)
           || (short) crc(b, 10, 12, (buf.getShort(20) & 65535) ^ 65535) != buf.getShort(22)
-          || (!rgbCommand(b[10]) && b[15] != -125)
+          || (!rgbCommand(b[10]) && b[15] != (auxiliary(b[10]) ? 0 : -125))
           || b[19] != b[21]) return null;
       return profile(
           1, ((b[18] ^ b[19]) & 255) << 16 | (b[12] & 240) << 8 | (b[11] & 255), b[12] & 15, 0);

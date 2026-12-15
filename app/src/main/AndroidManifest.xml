@@ -8,11 +8,18 @@
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+ <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
  <application android:theme="@style/FanPilot" android:allowBackup="false" android:label="FanPilot" android:icon="@drawable/icon">
  <activity android:name=".MainActivity" android:exported="true">
  <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
  </activity>
  <service android:name=".SyncService" android:foregroundServiceType="connectedDevice" android:exported="false"/>
+ <receiver android:name=".SyncRestore" android:exported="false">
+  <intent-filter>
+   <action android:name="android.intent.action.BOOT_COMPLETED"/>
+   <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+  </intent-filter>
+ </receiver>
  <receiver android:name=".Panel" android:exported="false"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/panel"/></receiver>
  <service android:name=".HouseTile" android:exported="true" android:label="FanPilot" android:icon="@drawable/fan" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"><intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter></service>
  <provider android:name=".CameraProvider" android:authorities="com.fanpilot.control.camera" android:exported="false" android:grantUriPermissions="true"/>

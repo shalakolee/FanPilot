@@ -465,6 +465,53 @@ public class GroupTest {
   }
 
   @Test
+  public void accessoryPackets() throws Exception {
+    assertArrayEquals(
+        bytes("77F8B65F2B5E00FC3151B0FED288240A45FC254BF4BD6231656E"),
+        Protocol.packet("1-003D5022-02-000000", 126, 0x17, 22, 1, 0, 0));
+    assertArrayEquals(
+        bytes("F0081080B8F9E122C6F2D3A7677AA49F66F6B6A2228B532B6BCD"),
+        Protocol.packet("2-D2135C22-02-108000", 141, 0x2b53, 22, 1, 0, 0));
+    assertArrayEquals(
+        bytes("F0082080B8F9E122C6F2D3A7677AA49F66F6B672288B532BC945"),
+        Protocol.packet("3-D2135C22-02-208000", 141, 0x2b53, 22, 1, 0, 0));
+    assertArrayEquals(
+        bytes("77F8B65F2B5E00FC315190FED20824CBA5FCAAC4F432CCA9EC9D"),
+        Protocol.packet("1-003D5022-02-000000", 121, 0xe6, 18, 0, 0, 0));
+    assertArrayEquals(
+        bytes("F0081080B8FCE122C6F2D3A7677EA49F67F6B6A2228B532BFF4D"),
+        Protocol.packet("2-D2135C22-02-108000", 136, 0x2b53, 18, 0, 0, 0));
+  }
+
+  @Test
+  public void accessoryEstimates() {
+    HomeState state = new HomeState(RuntimeEnvironment.getApplication());
+    String k = "R:3-02227574-00-100056";
+    state.names.edit().putString(k, "Office").apply();
+    state.observe(k, 18 << 24, 100);
+    assertFalse(state.prefs.contains(k + "auxOn"));
+    state
+        .prefs
+        .edit()
+        .putBoolean(k + "auxEnabled", true)
+        .putBoolean(k + "oscEnabled", true)
+        .putInt(k + "speed", 3)
+        .putBoolean(k + "estimate", false)
+        .apply();
+    state.observe(k, 18 << 24, 1000);
+    state.observe(k, 0x16010000, 1100);
+    assertTrue(state.prefs.getBoolean(k + "oscOn", false));
+    assertTrue(state.prefs.getBoolean(k + "auxOn", false));
+    assertFalse(state.prefs.getBoolean(k + "estimate", true));
+    assertEquals(3, state.prefs.getInt(k + "speed", 0));
+    state.apply(k, 19, 0, 0, 0, false);
+    assertFalse(state.prefs.getBoolean(k + "auxOn", true));
+    assertTrue(state.prefs.getBoolean(k + "oscOn", false));
+    state.apply(k, 22, 0, 0, 0, false);
+    assertFalse(state.prefs.getBoolean(k + "oscOn", true));
+  }
+
+  @Test
   public void serviceLifecycle() {
     android.app.Application c = RuntimeEnvironment.getApplication();
     Shadows.shadowOf(c)
@@ -474,6 +521,13 @@ public class GroupTest {
             android.Manifest.permission.BLUETOOTH_ADVERTISE,
             android.Manifest.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE,
             android.Manifest.permission.FOREGROUND_SERVICE);
+    Shadows.shadowOf(c).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    a.names.edit().putString("room", "Study").apply();
+    assertFalse(SyncRestore.resume(c));
+    a.startSync();
+    assertTrue(SyncRestore.enabled(c));
+    assertNotNull(Shadows.shadowOf(c).getNextStartedService());
     org.robolectric.android.controller.ServiceController<SyncService> controller =
         Robolectric.buildService(SyncService.class).create();
     SyncService s = controller.get();
@@ -481,6 +535,26 @@ public class GroupTest {
     assertSame(s, SyncService.active);
     controller.destroy();
     assertNull(SyncService.active);
+    assertTrue(SyncRestore.enabled(c));
+    for (String action :
+        new String[] {
+          android.content.Intent.ACTION_BOOT_COMPLETED,
+          android.content.Intent.ACTION_MY_PACKAGE_REPLACED
+        }) {
+      new SyncRestore().onReceive(c, new android.content.Intent(action));
+      assertEquals(
+          SyncService.class.getName(),
+          Shadows.shadowOf(c).getNextStartedService().getComponent().getClassName());
+    }
+    controller = Robolectric.buildService(SyncService.class).create();
+    controller.get().onStartCommand(new android.content.Intent("stop"), 0, 1);
+    controller.destroy();
+    assertFalse(SyncRestore.enabled(c));
+    assertFalse(SyncRestore.resume(c));
+    a.startSync();
+    a.stopSync();
+    assertFalse(SyncRestore.enabled(c));
+    assertFalse(SyncRestore.resume(c));
   }
 
   @Test

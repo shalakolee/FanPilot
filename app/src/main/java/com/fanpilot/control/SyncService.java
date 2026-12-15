@@ -45,6 +45,11 @@ public class SyncService extends Service {
 
   public int onStartCommand(Intent intent, int flags, int startId) {
     if (intent != null && "stop".equals(intent.getAction())) {
+      radio.state.prefs.edit().putBoolean(SyncRestore.ENABLED, false).apply();
+      stopSelf();
+      return START_NOT_STICKY;
+    }
+    if (!SyncRestore.enabled(this) || !SyncRestore.allowed(this)) {
       stopSelf();
       return START_NOT_STICKY;
     }
