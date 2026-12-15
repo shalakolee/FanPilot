@@ -80,6 +80,52 @@ final class Protocol {
     return String.format(Locale.ROOT, "%d-%08X-%02X-%06X", v, id, group, prefix);
   }
 
+  // A receiving fixture does not acknowledge a broadcast. Use a common controller
+  // identity in every supported format when no command was available to learn.
+  static List<String> formats(String key) {
+    if (key.startsWith("M:")) return Arrays.asList(key.substring(2).split(":"));
+    if (!key.startsWith("A-")) return Collections.singletonList(key);
+    int id = Integer.parseUnsignedInt(key.substring(2), 16);
+    return Arrays.asList(
+        profile(3, id, 1, 0x208000), profile(2, id, 1, 0x108000), profile(1, id & 0xfff0ff, 1, 0));
+  }
+
+  // Match full IDs and room indexes first. A v1 packet carries a shortened ID.
+  // Keep ambiguous legacy signals separate instead of assigning them to a room.
+  static List<String> discovered(Collection<String> signals) {
+    Map<String, List<String>> full = new LinkedHashMap<>();
+    for (String key : signals)
+      if (!key.startsWith("1-"))
+        full.computeIfAbsent(key.substring(2, 13), unused -> new ArrayList<>()).add(key);
+    Map<String, String> alias = new HashMap<>();
+    for (String address : full.keySet()) {
+      String legacy =
+          profile(
+              1,
+              Integer.parseUnsignedInt(address.substring(0, 8), 16) & 0xfff0ff,
+              Integer.parseInt(address.substring(9), 16) & 15,
+              0);
+      alias.put(legacy, alias.containsKey(legacy) ? "" : address);
+    }
+    Map<String, List<String>> groups = new LinkedHashMap<>();
+    for (String key : signals) {
+      String address = key.startsWith("1-") ? alias.get(key) : key.substring(2, 13);
+      if (address == null || address.isEmpty()) address = key;
+      groups.computeIfAbsent(address, unused -> new ArrayList<>()).add(key);
+    }
+    List<String> result = new ArrayList<>();
+    for (List<String> list : groups.values()) {
+      list.sort(Collections.reverseOrder());
+      if (list.size() > 3) result.addAll(list);
+      else result.add(list.size() == 1 ? list.get(0) : "M:" + String.join(":", list));
+    }
+    return result;
+  }
+
+  static String automatic(int id) {
+    return String.format(Locale.ROOT, "A-%08X", id);
+  }
+
   static byte[] packet(String key, int tx, int seed, int cmd, int a, int x, int y)
       throws Exception {
     String[] fields = key.split("-");

@@ -46,14 +46,41 @@ class Radio {
     return true;
   }
 
+  android.app.AlertDialog pairing;
+  Runnable pairDone;
+  boolean pairedBroadcast;
+
+  void pair(String key, Runnable done) {
+    pairing =
+        new android.app.AlertDialog.Builder(app)
+            .setTitle("Sending pairing signals…")
+            .setMessage("Keep FanPilot open and watch the fixture.")
+            .setCancelable(false)
+            .show();
+    pairedBroadcast = false;
+    pairDone = done;
+    send(key, 40, 0, 0, 0);
+    if (current == null && queue.isEmpty()) clearPairing();
+  }
+
+  void clearPairing() {
+    if (pairing != null) pairing.dismiss();
+    pairing = null;
+    pairDone = null;
+  }
+
   void send(String key, int cmd, int a, int x, int y) {
     try {
       if (!ready(false)) return;
-      if (queue.size() >= Math.max(16, app.names.getAll().size() * 6)) {
+      if (queue.size() + Protocol.formats(key).size()
+          > Math.max(18, app.names.getAll().size() * 12)) {
         app.note("Wait for pending commands");
         return;
       }
-      queue.add(Protocol.packet(key, ++tx, rng.nextInt(65526), cmd, a, x, y));
+      List<byte[]> packets = new ArrayList<>();
+      for (String format : Protocol.formats(key))
+        packets.add(Protocol.packet(format, ++tx, rng.nextInt(65526), cmd, a, x, y));
+      queue.addAll(packets);
       next();
     } catch (Exception e) {
       app.note("Unable to prepare Bluetooth command");
@@ -80,6 +107,7 @@ class Radio {
         new AdvertiseCallback() {
           public void onStartSuccess(AdvertiseSettings settings) {
             if (this != current) return;
+            if (pairDone != null) pairedBroadcast = true;
             app.status.setText(
                 queue.isEmpty()
                     ? "Broadcast sent  ·  No live feedback"
@@ -118,24 +146,43 @@ class Radio {
     } catch (Exception ignored) {
     }
     current = null;
+    if (queue.isEmpty() && pairDone != null) {
+      Runnable done = pairDone;
+      clearPairing();
+      if (pairedBroadcast) done.run();
+      else app.note("Pairing broadcasts failed. Check Bluetooth and retry.");
+    }
     next();
   }
+
+  android.app.AlertDialog discovery;
+  final Set<String> detected = new LinkedHashSet<>();
 
   void listen() {
     if (!ready(true)) return;
     stopScan();
-    app.status.setText("Listening for FanLamp Pro for 30 seconds…");
+    detected.clear();
+    discovery =
+        new android.app.AlertDialog.Builder(app)
+            .setTitle("Discover fixtures")
+            .setMessage(
+                "On another phone, use FanLamp Pro to turn on each light. FanPilot will identify"
+                    + " the commands automatically for 30 seconds. Idle lamps don’t broadcast.")
+            .setPositiveButton("Finish", (d, w) -> finishScan())
+            .setNegativeButton("Cancel", (d, w) -> stopScan())
+            .setOnCancelListener(d -> stopScan())
+            .show();
     scan =
         new ScanCallback() {
           public void onScanResult(int type, ScanResult result) {
             if (this != scan || result.getScanRecord() == null) return;
             try {
-              Set<String> found =
-                  Importer.read(
-                      new java.io.ByteArrayInputStream(result.getScanRecord().getBytes()));
-              if (!found.isEmpty()) {
-                stopScan();
-                app.choose(found);
+              if (collect(result.getScanRecord().getBytes())) {
+                discovery.setMessage(
+                    "Found "
+                        + Protocol.discovered(detected).size()
+                        + " new control signals. Use the other phone for any remaining lights, then"
+                        + " tap Finish.");
               }
             } catch (Exception ignored) {
             }
@@ -154,18 +201,39 @@ class Radio {
     } catch (Exception e) {
       stopScan();
       app.note("Couldn’t start Bluetooth scan");
+      return;
     }
     h.postDelayed(
         () -> {
-          if (scan == pending) {
-            stopScan();
-            app.note("No compatible signal heard. Try again nearby.");
-          }
+          if (scan == pending) finishScan();
         },
         30000);
   }
 
+  boolean collect(byte[] bytes) throws Exception {
+    Set<String> found = Importer.read(new java.io.ByteArrayInputStream(bytes));
+    if (found.isEmpty() || detected.size() >= 128) return false;
+    found.removeAll(app.knownSignals());
+    return detected.addAll(found);
+  }
+
+  void finishScan() {
+    stopScan();
+    if (detected.isEmpty()) {
+      app.confirm(
+          "No new signals",
+          "A phone usually can’t hear its own commands. If you have only this phone, import a"
+              + " Bluetooth log or try automatic pairing.",
+          "Pair automatically",
+          app::add);
+    } else app.choose(detected);
+  }
+
   void stopScan() {
+    if (discovery != null) {
+      discovery.dismiss();
+      discovery = null;
+    }
     if (scan != null) {
       try {
         scanner.stopScan(scan);
@@ -178,6 +246,7 @@ class Radio {
 
   void stop() {
     stopScan();
+    clearPairing();
     queue.clear();
     if (current != null) finish(current);
     h.removeCallbacksAndMessages(null);

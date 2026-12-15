@@ -6,7 +6,7 @@ Install the highest numbered FanPilot APK from [the private phone release](https
 
 ## Room controls and groups
 
-If you have build 1, install build 2 over it once and configure updates for this repository. The package and signing identity are unchanged. The old update token is not used. You can revoke it if no other app needs it.
+If you have build 1, install the latest build over it once and configure updates for this repository. The package and signing identity are unchanged. The old update token is not used. You can revoke it if no other app needs it.
 
 * Tap **Groups** or the room name to switch targets. Choose **Create group**, enter a name, select fixtures and save. **All devices** appears with two or more fixtures and includes future additions. Edit or delete a saved group from the gear menu. A fixture can belong to several groups.
 * Drag the illuminated arc to set brightness. Release to broadcast. Use the warmth slider for the color mix. Tap the word **Light** to send an explicit on or off command even when the switch is out of sync.
@@ -16,15 +16,15 @@ If you have build 1, install build 2 over it once and configure updates for this
 
 ## Bring over fixtures
 
-* **Two phones** — Open FanPilot on the new phone, choose Learn from another phone, and press Light on in FanLamp Pro on the original phone. Select the detected profile, test it and use Edit fixture to rename it. Repeat for each lamp. A phone generally cannot hear its own Bluetooth advertisements.
+* **Two phones** — Open FanPilot on the new phone, choose Discover from another phone, and press Light on for each fixture in FanLamp Pro on your original phone within 30 seconds. Tap Finish and select your signals in discovery order. FanPilot reads the protocol from the broadcasts and groups matching formats. Test each imported profile and use Edit fixture to rename it. A phone generally cannot hear its own Bluetooth advertisements.
 * **One phone** — Choose Import from this phone. Enable full Bluetooth HCI snoop logging in Android Developer options, restart Bluetooth and operate each fixture once in FanLamp Pro. Take a full bug report and save it locally. Turn logging off and restart Bluetooth. Choose the ZIP or its btsnoop_hci.log file in FanPilot. Keep these sensitive files private and delete them afterward. Some Android builds omit the log. The importer checks for compatible packets and may find multiple versions of one controller or nearby controllers. Only select your own. Names must be entered manually.
-* **Direct pairing** — Try v3 first, then v2 or v1 if necessary. Pair only one fixture at a time, immediately after switching wall power on. Pairing may replace an existing remote. Retry via Edit fixture. Removing a profile only clears the local entry.
+* **Direct pairing** — Choose Pair automatically and name the fixture. Restore wall power to only that fixture and tap Pair within five seconds. FanPilot sends all three supported formats and uses them for future commands. Watch for a response, then tap Save & test. This can take longer than a learned single-format command. The fixture does not report which version worked. Pairing may replace an existing remote. Retry via Edit fixture. Removing a profile only clears the local entry.
 
 The main light has brightness, warmth and three presets. Set three or six fan speeds in Edit fixture. Broadcasts have no acknowledgement. Stay in range and keep the app open until commands finish. Support depends on the fixture and Android Bluetooth advertising hardware.
 
 ## Private updates
 
-Open Updates → Set up automatic checks. Enter a fine-grained GitHub token limited to the FanPilot repository with read-only Contents permission. The token is encrypted with Android Keystore. The app checks at launch and offers newer builds. It verifies package name, version and signing identity. Android requires installation approval. Replace expired tokens under Updates.
+Open the gear menu and choose Updates to see the installed version and build. With no saved fixtures, the gear opens Updates directly. Choose Set up automatic checks. Enter a fine-grained GitHub token limited to the FanPilot repository with read-only Contents permission. The token is encrypted with Android Keystore. The app checks at launch and offers newer builds. It verifies package name, version and signing identity. Android requires installation approval. Replace expired tokens under Updates.
 
 ## Development
 

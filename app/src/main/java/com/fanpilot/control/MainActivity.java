@@ -116,12 +116,16 @@ public class MainActivity extends Activity {
 
   public void onRequestPermissionsResult(int code, String[] p, int[] results) {
     super.onRequestPermissionsResult(code, p, results);
+    Runnable pending = resumeSetup;
+    resumeSetup = null;
+    if (results.length == 0) return;
     for (int result : results)
       if (result != 0) {
         note("Nearby devices permission is required");
         return;
       }
-    note("Bluetooth ready. Tap the control again.");
+    if (code == 2 && pending != null) pending.run();
+    else note("Bluetooth ready. Tap the control again.");
   }
 
   void render() {
@@ -228,13 +232,13 @@ public class MainActivity extends Activity {
       label(l, "Add your first fixture", 24, INK);
       label(
           l,
-          "Keep existing pairings by learning a command from FanLamp Pro, or pair a fixture"
-              + " directly.",
+          "Have another phone with FanLamp Pro? Discover its commands here. With one phone, import"
+              + " a log or pair automatically.",
           16,
           MUTED);
-      action(l, "Import from this phone", GOLD, this::importLog);
-      action(l, "Learn from another phone", CHIP, this::learn);
-      action(l, "Pair a new fixture", CHIP, this::add);
+      action(l, "Pair automatically", GOLD, this::add);
+      action(l, "Discover from another phone", CHIP, this::learn);
+      action(l, "Import from this phone", CHIP, this::importLog);
       status = label(l, "Profiles and room photos stay on this phone.", 14, MUTED);
       return;
     }
@@ -387,7 +391,7 @@ public class MainActivity extends Activity {
             menu(
                 "Add fixture",
                 new String[] {
-                  "Import from this phone", "Learn from another phone", "Pair new fixture"
+                  "Import from this phone", "Discover from another phone", "Pair automatically"
                 },
                 this::importLog,
                 this::learn,
@@ -736,7 +740,7 @@ public class MainActivity extends Activity {
 
   void updates() {
     menu(
-        "FanPilot  ·  Updates",
+        versionLabel(),
         new String[] {"Set up automatic checks", "Check for updates", "Install downloaded update"},
         updater::configure,
         () -> updater.check(true),
@@ -752,13 +756,35 @@ public class MainActivity extends Activity {
         .show();
   }
 
+  Runnable resumeSetup;
+
+  void withBluetooth(boolean scan, Runnable action) {
+    String permission =
+        scan
+            ? android.Manifest.permission.BLUETOOTH_SCAN
+            : android.Manifest.permission.BLUETOOTH_ADVERTISE;
+    if (checkSelfPermission(permission) != 0
+        || checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != 0) {
+      resumeSetup =
+          () -> {
+            if (radio.ready(scan)) action.run();
+          };
+      requestPermissions(
+          new String[] {android.Manifest.permission.BLUETOOTH_CONNECT, permission}, 2);
+    } else if (radio.ready(scan)) action.run();
+  }
+
   void learn() {
-    confirm(
-        "Learn a fixture",
-        "Keep FanPilot open here. On another phone with FanLamp Pro, tap Light on for one lamp"
-            + " during the next 30 seconds. Confirm the profile before saving.",
-        "Listen",
-        radio::listen);
+    withBluetooth(true, radio::listen);
+  }
+
+  String versionLabel() {
+    try {
+      android.content.pm.PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+      return "FanPilot " + info.versionName + "  ·  Build " + info.getLongVersionCode();
+    } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+      return "FanPilot";
+    }
   }
 
   void importLog() {
@@ -817,18 +843,32 @@ public class MainActivity extends Activity {
         .start();
   }
 
+  Set<String> knownSignals() {
+    Set<String> known = new HashSet<>();
+    for (String k : devices()) known.addAll(Protocol.formats(k));
+    return known;
+  }
+
   void choose(Set<String> found) {
-    List<String> keys = new ArrayList<>(found);
-    keys.removeIf(names::contains);
+    List<String> unseen = new ArrayList<>(found);
+    unseen.removeAll(knownSignals());
+    List<String> keys = Protocol.discovered(unseen);
     if (keys.isEmpty()) {
       note("No new profiles. Try learning or pairing directly.");
       return;
     }
     String[] labels = new String[keys.size()];
     boolean[] chosen = new boolean[keys.size()];
-    for (int i = 0; i < labels.length; i++) labels[i] = "V" + keys.get(i).replace("-", "  ·  ");
+    for (int i = 0; i < labels.length; i++)
+      labels[i] =
+          "Signal "
+              + (i + 1)
+              + "  ·  "
+              + Protocol.formats(keys.get(i)).get(0).substring(2, 10)
+              + " / "
+              + Protocol.formats(keys.get(i)).get(0).substring(11, 13);
     new AlertDialog.Builder(this)
-        .setTitle("Select profiles you recognize")
+        .setTitle("Select your fixtures in discovery order")
         .setMultiChoiceItems(labels, chosen, (d, i, on) -> chosen[i] = on)
         .setPositiveButton(
             "Import",
@@ -845,22 +885,15 @@ public class MainActivity extends Activity {
   }
 
   void add() {
-    menu(
-        "Choose protocol",
-        new String[] {"FanLamp Pro v3", "FanLamp Pro v2", "FanLamp Pro v1"},
-        () -> create(3),
-        () -> create(2),
-        () -> create(1));
-  }
-
-  void create(int v) {
-    name(
-        Protocol.profile(
-            v,
-            radio.rng.nextInt() & (v == 1 ? 0xfff0ff : -1),
-            1,
-            v == 3 ? 0x208000 : v == 2 ? 0x108000 : 0),
-        true);
+    withBluetooth(
+        false,
+        () -> {
+          String auto;
+          do {
+            auto = Protocol.automatic(radio.rng.nextInt());
+          } while (names.contains(auto));
+          name(auto, true);
+        });
   }
 
   void name(String k, boolean fresh) {
@@ -868,40 +901,75 @@ public class MainActivity extends Activity {
     e.setSingleLine();
     e.setHint("Living room");
     e.setText(names.getString(k, ""));
-    new AlertDialog.Builder(this)
-        .setTitle("Fixture name")
-        .setView(e)
-        .setPositiveButton(
-            "Save",
-            (d, w) -> {
+    AlertDialog dialog =
+        new AlertDialog.Builder(this)
+            .setTitle(fresh ? "Automatic pairing" : "Fixture name")
+            .setView(e)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton(fresh ? "Next" : "Save", null)
+            .show();
+    dialog
+        .getButton(-1)
+        .setOnClickListener(
+            v -> {
               String s = e.getText().toString().trim();
               if (s.isEmpty()) {
-                note("Enter a name");
+                e.setError("Enter a name");
                 return;
               }
-              names.edit().putString(k, s).apply();
-              selected = k;
-              render();
-              if (fresh) pair(k);
-            })
-        .setNegativeButton("Cancel", null)
-        .show();
+              dialog.dismiss();
+              if (fresh) pairPrompt(k, s);
+              else saveFixture(k, s);
+            });
+  }
+
+  void saveFixture(String k, String s) {
+    names.edit().putString(k, s).apply();
+    selected = k;
+    render();
   }
 
   void pair(String k) {
-    if (!radio.ready(false)) return;
+    withBluetooth(false, () -> pairPrompt(k, title(k)));
+  }
+
+  void pairPrompt(String k, String label) {
+    String message =
+        (k.startsWith("A-") ? "FanPilot will try all three formats automatically.\n\n" : "")
+            + "Switch off power to just this fixture, then switch it back on. Tap Pair within 5"
+            + " seconds. Pairing may replace an existing remote.";
     confirm(
-        "Pair " + names.getString(k, ""),
-        "Only power-cycle the intended fixture. Tap Pair immediately after restoring power. Pairing"
-            + " may replace an existing remote. If necessary retry from Edit fixture.",
+        "Pair " + label,
+        message,
         "Pair",
-        () -> send(k, 40));
+        () -> {
+          if (!radio.ready(false)) return;
+          if (radio.current != null || !radio.queue.isEmpty()) {
+            note("Wait for pending commands and try again.");
+            return;
+          }
+          radio.pair(
+              k,
+              () -> {
+                new AlertDialog.Builder(this)
+                    .setTitle("Did " + label + " respond?")
+                    .setMessage(
+                        "Look for a flash or listen for a beep. If the fixture gives no signal,"
+                            + " save and try the light controls. You can retry pairing from Edit"
+                            + " fixture.")
+                    .setPositiveButton("Save & test", (d, w) -> saveFixture(k, label))
+                    .setNeutralButton("Retry", (d, w) -> pairPrompt(k, label))
+                    .setNegativeButton("Cancel", null)
+                    .show();
+              });
+        });
   }
 
   void edit(String k) {
     int max = maxSpeed(k);
     menu(
-        names.getString(k, "") + "  ·  V" + k.charAt(0),
+        title(k)
+            + ((k.startsWith("A-") || k.startsWith("M:")) ? "  ·  Auto" : "  ·  V" + k.charAt(0)),
         new String[] {
           "Rename", "Use " + (9 - max) + " speeds", "Pair this fixture", "Remove from phone"
         },
