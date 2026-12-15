@@ -1815,14 +1815,58 @@ public class MainActivity extends Activity {
     sw.setSwitchMinWidth(dp(60));
     sw.setMinHeight(dp(48));
     sw.setMinWidth(dp(56));
-    GradientDrawable knob = fill(INK, 14);
-    knob.setSize(dp(24), dp(24));
-    sw.setThumbDrawable(new InsetDrawable(knob, dp(3)));
-    GradientDrawable track = fill(Boolean.TRUE.equals(current) ? GOLD : 0xff735971, 18);
-    track.setSize(dp(52), dp(30));
+    // Keep the inset inside the thumb bounds. Switch subtracts drawable padding
+    // when measuring the thumb, which otherwise leaves it flush with the track.
+    int diameter = dp(30);
+    Paint thumbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    thumbPaint.setColor(Color.WHITE);
+    sw.setThumbTintList(null);
+    sw.setThumbDrawable(
+        new Drawable() {
+          @Override
+          public int getIntrinsicWidth() {
+            return diameter;
+          }
+
+          @Override
+          public int getIntrinsicHeight() {
+            return diameter;
+          }
+
+          @Override
+          public void draw(Canvas canvas) {
+            Rect bounds = getBounds();
+            canvas.drawCircle(
+                bounds.exactCenterX(),
+                bounds.exactCenterY(),
+                Math.min(bounds.width(), bounds.height()) / 2f - dp(4),
+                thumbPaint);
+          }
+
+          @Override
+          public void setAlpha(int alpha) {
+            thumbPaint.setAlpha(alpha);
+            invalidateSelf();
+          }
+
+          @Override
+          public void setColorFilter(ColorFilter filter) {
+            thumbPaint.setColorFilter(filter);
+            invalidateSelf();
+          }
+
+          @Override
+          public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+          }
+        });
+    GradientDrawable track = fill(GOLD, 18);
+    track.setSize(dp(60), diameter);
     sw.setTrackDrawable(track);
-    sw.setThumbTintList(ColorStateList.valueOf(Boolean.TRUE.equals(current) ? BG : INK));
-    sw.setTrackTintList(ColorStateList.valueOf(Boolean.TRUE.equals(current) ? GOLD : 0xff735971));
+    sw.setTrackTintList(
+        new ColorStateList(
+            new int[][] {new int[] {android.R.attr.state_checked}, new int[] {}},
+            new int[] {GOLD, 0xff735971}));
     sw.setOnCheckedChangeListener((v, on) -> power(k, on));
     row.addView(sw);
   }
