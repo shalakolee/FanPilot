@@ -95,7 +95,10 @@ final class Remote {
     return key.endsWith("-000000") || key.endsWith("-208000") || key.endsWith("-108000");
   }
 
+  static final int SET_LOW = 2;
+
   static byte[] testPacket(String key, int tx, int seed, int direction) throws Exception {
+    if (learned(key) && direction == SET_LOW) return packet(key, tx, seed, 33, 0, 25, 25);
     if (!learned(key) || direction < -1 || direction > 1) throw new IllegalArgumentException();
     if (direction == 0) return packet(key, tx, seed, 16, 0, 0, 0);
     int step = direction > 0 ? 0x14 : 0x28;

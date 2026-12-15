@@ -235,7 +235,8 @@ public class MainActivity extends Activity {
           "Have a Bluetooth remote? Teach FanPilot with two button presses. No power cycle needed.",
           16,
           MUTED);
-      action(l, "Learn from remote", GOLD, this::learnRemote);
+      action(l, "Copy from FanLamp Pro", GOLD, this::findWorking);
+      action(l, "Learn from remote", CHIP, this::learnRemote);
       action(l, "Pair automatically", CHIP, this::add);
       action(l, "Discover from another phone", CHIP, this::learn);
       action(l, "Import from this phone", CHIP, this::importLog);
@@ -391,11 +392,13 @@ public class MainActivity extends Activity {
             menu(
                 "Add fixture",
                 new String[] {
+                  "Copy from FanLamp Pro",
                   "Learn from remote",
                   "Import from this phone",
                   "Discover from another phone",
                   "Pair automatically"
                 },
+                this::findWorking,
                 this::learnRemote,
                 this::importLog,
                 this::learn,
@@ -797,8 +800,8 @@ public class MainActivity extends Activity {
     TextView feedback =
         label(
             controls,
-            "Use the remote to set the light around half brightness. Tap Dim or Brighten and watch"
-                + " the light. Test On only with the light off.",
+            "Use the remote to set the light around half brightness. Tap Set low or Up and watch"
+                + " the light. Try On only with the light off.",
             15,
             INK);
     LinearLayout row = box(controls, true);
@@ -809,17 +812,17 @@ public class MainActivity extends Activity {
             .setPositiveButton("It worked", null)
             .setNegativeButton("Cancel", null)
             .setNeutralButton(
-                more ? "Next format" : "Start over",
+                more ? "Next format" : "Copy from app",
                 (d, w) -> {
                   if (more) remoteTest(candidates, index + 1);
-                  else learnRemote();
+                  else findWorking();
                 })
             .show();
     dialog.getButton(-1).setEnabled(false);
-    for (int step : new int[] {-1, 1, 0}) {
+    for (int step : new int[] {-1, 1, 0, Remote.SET_LOW}) {
       action(
           row,
-          step == 0 ? "Test On" : step > 0 ? "Brighten" : "Dim",
+          step == Remote.SET_LOW ? "Set low" : step == 0 ? "On" : step > 0 ? "Up" : "Down",
           CHIP,
           () -> {
             if (radio.testResult != null) return;
@@ -870,6 +873,65 @@ public class MainActivity extends Activity {
     }
   }
 
+  void findWorking() {
+    confirm(
+        "Copy one working light",
+        "Enable full Bluetooth HCI snoop logging in Android Developer options, then restart"
+            + " Bluetooth. In FanLamp Pro, turn just one light off, wait 3 seconds and turn it on."
+            + " Use no other lighting controls during capture.\n\n"
+            + "Take a full bug report, save it locally and disable logging. Select the ZIP or"
+            + " btsnoop_hci.log. Reports may contain private data. Don’t share them. Delete the"
+            + " files after import.",
+        "Choose local file",
+        () ->
+            startActivityForResult(
+                new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .setType("*/*")
+                    .addCategory(Intent.CATEGORY_OPENABLE),
+                9));
+  }
+
+  void useWorking(Set<String> signals) {
+    if (signals.isEmpty()) {
+      confirm(
+          "No matching off and on",
+          "No outgoing FanLamp commands matched. Your phone may omit the Bluetooth log or use"
+              + " another format. You can still inspect compatible signals with the regular"
+              + " import.",
+          "Regular import",
+          this::importLog);
+      return;
+    }
+    List<String> choices = Protocol.discovered(signals);
+    if (choices.size() > 1) {
+      String[] labels = new String[choices.size()];
+      for (int i = 0; i < labels.length; i++)
+        labels[i] =
+            "Signal " + (i + 1) + " · format " + Protocol.formats(choices.get(i)).get(0).charAt(0);
+      new AlertDialog.Builder(this)
+          .setTitle("Multiple controls sent off and on")
+          .setItems(
+              labels, (d, i) -> useWorking(new LinkedHashSet<>(Protocol.formats(choices.get(i)))))
+          .setNegativeButton("Cancel", null)
+          .show();
+      return;
+    }
+    String profile = choices.get(0);
+    for (String id : devices())
+      if (!Collections.disjoint(Protocol.formats(id), signals)) {
+        selected = id;
+        render();
+        note("Already saved as " + title(id));
+        return;
+      }
+    confirm(
+        "Matching commands found",
+        "This phone sent both Light off and Light on with the same controller ID. Save this control"
+            + " if you just used FanLamp Pro. No pairing command will be sent.",
+        "Name fixture",
+        () -> name(profile, false));
+  }
+
   void importLog() {
     confirm(
         "Import existing controls",
@@ -902,17 +964,19 @@ public class MainActivity extends Activity {
       }
       return;
     }
-    if (req != 5 || code != RESULT_OK || data == null || data.getData() == null) return;
+    if ((req != 5 && req != 9) || code != RESULT_OK || data == null || data.getData() == null)
+      return;
     status.setText("Reading local Bluetooth log…");
     new Thread(
             () -> {
               try (InputStream in = getContentResolver().openInputStream(data.getData())) {
-                Set<String> found = Importer.read(in);
+                Set<String> found = Importer.read(in, req == 9);
                 runOnUiThread(
                     () -> {
                       if (!isDestroyed()) {
                         render();
-                        choose(found);
+                        if (req == 9) useWorking(found);
+                        else choose(found);
                       }
                     });
               } catch (Exception e) {

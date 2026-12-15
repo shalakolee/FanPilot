@@ -1,6 +1,6 @@
 # FanPilot
 
-**Security notice** — A user reported “Harmful app blocked” for build 4. The cause remains unresolved. Build 5 addresses remote testing only. Keep Play Protect enabled and do not proceed past a security block.
+**Security notice** — A user reported “Harmful app blocked” for build 4. The cause remains unresolved. The Bluetooth changes in later builds do not resolve that warning. Keep Play Protect enabled and do not proceed past a security block.
 
 [Private phone builds](https://github.com/shalakolee/FanPilot/tree/main/downloads) require Android 12 or newer. Keep FanLamp Pro installed until each fixture works. Allow Nearby devices and enable Bluetooth. Retry your first action after granting permission.
 
@@ -16,11 +16,22 @@ If you have build 1, install the latest build over it once and configure updates
 * Choose a local room photo from the gear menu. The default image is illustrative.
 * A group uses six speed steps. A three-speed fan maps steps 1–2, 3–4 and 5–6 to low, medium and high. Each receiver gets its own broadcast. Keep the app open and nearby until the queue finishes. Large groups take longer. Group settings show your last selection for that group. Individual actions or external remotes can change the actual state.
 
+## Copy from FanLamp Pro
+
+When FanLamp Pro works on this phone, **Copy from FanLamp Pro** looks for the most recent outgoing off/on sequence in an Android HCI snoop log. It cannot access the original app’s private data. It does not issue a pairing command.
+
+1. In Android Developer options enable full Bluetooth HCI snoop logging and restart Bluetooth.
+2. Use FanLamp Pro alone to turn one light off, wait three seconds and turn it back on. Confirm that the light actually responded.
+3. Capture a full Android bug report locally. Turn logging off and restart Bluetooth. Keep the report private. Prefer selecting only the extracted btsnoop_hci.log. Some phones omit the log.
+4. Choose **Copy from FanLamp Pro** on the setup screen or under **Add fixture**. Select the log or local report ZIP. Check the result before saving. Delete the sensitive files after import.
+
+The matcher reads outgoing legacy and extended Bluetooth advertising commands, ignores incoming packets and looks for a matching controller address and channel within 30 seconds. The log does not identify the sending app or prove the lamp responded. Other apps can also generate matching packets. Android controls the exact flags of each broadcast. Build 6 requests connectable advertising for the short frames that normally carry flags, with a nonconnectable fallback for oversized packets. It does not start a GATT server.
+
 ## Learn from a handheld remote
 
 1. Tap **Learn from remote** on the first screen or open **Settings → Add fixture → Learn from remote**. Allow Nearby devices.
 2. Leave your fixture powered on. Hold its working Bluetooth remote near your phone and press brightness up, release, then press brightness down within 30 seconds. Two different light buttons can also work. Repeated copies of one button are ignored.
-3. Set the light to half brightness using the remote. Tap **Dim** or **Brighten**. For **Test On**, switch the light off first. The phone reports whether Android started the broadcast. Only tap **It worked** if you see the fixture respond, then name it and save. If nothing happens, tap **Next format** and test again.
+3. Set the light to half brightness using the remote. Tap **Set low** for a fixed level or use **Down** and **Up**. For **On**, switch the light off first. The phone reports whether Android started the broadcast. Only tap **It worked** if you see the fixture respond, then name it and save. If nothing happens, tap **Next format** and test again.
 4. Repeat for each independent remote or channel. Fixtures sharing a remote address may respond together.
 
 This uses the existing Bluetooth controller identity. FanPilot listens only during setup, stores the profile locally and never sends a pairing command through a learned remote profile. Only use your own remotes. Some remotes toggle power, and some fixtures may accept only a subset of commands. Infrared, non-Bluetooth radio, and unsupported Bluetooth protocols require another setup method. Support was tested with reference packets, and physical compatibility depends on your hardware.

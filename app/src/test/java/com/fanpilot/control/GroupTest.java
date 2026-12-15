@@ -192,6 +192,7 @@ public class GroupTest {
   @Test
   public void testNeedsBluetoothCompletion() {
     MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    List<Boolean> flags = new ArrayList<>();
     Radio radio =
         new Radio(a) {
           boolean ready(boolean scan) {
@@ -201,12 +202,17 @@ public class GroupTest {
           void start(
               android.bluetooth.le.AdvertiseSettings settings,
               android.bluetooth.le.AdvertiseData data,
-              android.bluetooth.le.AdvertiseCallback cb) {}
+              android.bluetooth.le.AdvertiseCallback cb) {
+            flags.add(settings.isConnectable());
+          }
         };
     String key = "R:3-02227574-00-100056";
     List<String> results = new ArrayList<>();
     radio.test(key, 1, results::add);
     assertTrue(results.isEmpty());
+    radio.current.onStartFailure(1);
+    assertTrue(results.isEmpty());
+    assertEquals(Arrays.asList(true, false), flags);
     radio.current.onStartFailure(1);
     assertNotNull(results.get(0));
     radio.test(key, -1, results::add);
@@ -219,5 +225,59 @@ public class GroupTest {
     radio.test(key, 1, results::add);
     radio.stop();
     assertNotNull(results.get(2));
+  }
+
+  static void hci(
+      java.io.DataOutputStream d, String k, int cmd, long time, int flags, boolean extended)
+      throws Exception {
+    byte[] b = Protocol.packet(k, 42, 88, cmd, 0, 0, 0);
+    int n = extended ? 39 : 36;
+    d.writeInt(n);
+    d.writeInt(n);
+    d.writeInt(flags);
+    d.writeInt(0);
+    d.writeLong(time);
+    d.writeByte(1);
+    d.writeByte(extended ? 0x37 : 8);
+    d.writeByte(0x20);
+    d.writeByte(n - 4);
+    if (extended) d.write(new byte[] {1, 3, 0});
+    d.write(new byte[] {31, 2, 1, 25, 27, 3});
+    d.write(b);
+  }
+
+  @Test
+  public void copyOnlyOutgoingMatchingCommands() throws Exception {
+    String modern = "3-D2135C22-02-208000",
+        old = "1-003D5022-02-000000",
+        other = "2-D2135C22-04-108000";
+    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+    java.io.DataOutputStream d = new java.io.DataOutputStream(out);
+    d.writeLong(0x6274736e6f6f7000L);
+    d.writeInt(1);
+    d.writeInt(1002);
+    hci(d, other, 17, 10000, 2, false);
+    hci(d, other, 16, 20000, 3, false);
+    hci(d, modern, 17, 30000, 2, true);
+    hci(d, old, 17, 40000, 2, false);
+    hci(d, modern, 16, 3030000, 2, true);
+    hci(d, old, 16, 3040000, 2, false);
+    hci(d, other, 16, 50000000, 2, false);
+    Set<String> expected = new HashSet<>(Arrays.asList(modern, old));
+    assertEquals(
+        expected, Importer.read(new java.io.ByteArrayInputStream(out.toByteArray()), true));
+    java.io.ByteArrayOutputStream data = new java.io.ByteArrayOutputStream();
+    try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(data)) {
+      z.putNextEntry(new java.util.zip.ZipEntry("FS/logs/btsnoop_hci.log"));
+      z.write(out.toByteArray());
+    }
+    assertEquals(
+        expected, Importer.read(new java.io.ByteArrayInputStream(data.toByteArray()), true));
+    assertArrayEquals(
+        bytes("F0082080B8CCE122C6F2D3A7674DA49F67EFAF0D5B8B532B00FD"),
+        Remote.testPacket("R:" + modern, 184, 0x2b53, Remote.SET_LOW));
+    assertArrayEquals(
+        bytes("77F8B65F2B5E00FC31515CFED290BC0AAEFCF799F46FF9F51C9A"),
+        Remote.testPacket("R:" + old, 169, 0x005c, Remote.SET_LOW));
   }
 }

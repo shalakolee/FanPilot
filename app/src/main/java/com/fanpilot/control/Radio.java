@@ -147,12 +147,19 @@ class Radio {
   void next() {
     if (current != null || queue.isEmpty()) return;
     byte[] b = queue.remove();
+    transmit(b, b.length == 26);
+  }
+
+  // The reference 26-byte payload has three bytes of Flags before its AD field.
+  // Android manages these flags for connectable advertising. A 29-byte handset
+  // payload already fills the 31-byte legacy limit and has no flags.
+  void transmit(byte[] b, boolean flags) {
     AdvertiseData data = advertisement(b);
     AdvertiseSettings s =
         new AdvertiseSettings.Builder()
             .setAdvertiseMode(2)
             .setTxPowerLevel(3)
-            .setConnectable(false)
+            .setConnectable(flags)
             .setTimeout(1000)
             .build();
     current =
@@ -169,6 +176,11 @@ class Radio {
 
           public void onStartFailure(int code) {
             if (this == current) {
+              if (flags && code == ADVERTISE_FAILED_DATA_TOO_LARGE) {
+                current = null;
+                transmit(b, false);
+                return;
+              }
               finish(this, failure(code));
             }
           }
