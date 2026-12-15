@@ -23,6 +23,8 @@ public class MainActivity extends Activity {
   LinearLayout root;
   TextView status;
   Radio radio;
+  Feedback feedback;
+  boolean isStarted;
   Updater updater;
   String selected;
 
@@ -118,6 +120,8 @@ public class MainActivity extends Activity {
   }
 
   public void onStop() {
+    isStarted = false;
+    if (feedback != null) feedback.cancel();
     if (HomeState.listener == refreshHome) HomeState.listener = null;
     SyncService.learning = null;
     holding = false;
@@ -163,6 +167,10 @@ public class MainActivity extends Activity {
     }
     if (house) page = HOUSE;
     navigation(empty);
+    if (feedback != null) {
+      feedback.show();
+      return;
+    }
     if (page == SETTINGS) {
       if (discovered != null) discoveryPage();
       else settingsPage(k);
@@ -1194,7 +1202,8 @@ public class MainActivity extends Activity {
   final Runnable refreshHome =
       () -> {
         readEstimates();
-        if (!holding && this.editingGroup == null && discovered == null) render();
+        if (feedback == null && !holding && this.editingGroup == null && discovered == null)
+          render();
       };
 
   void readEstimates() {
@@ -1214,6 +1223,7 @@ public class MainActivity extends Activity {
   TextView countdown;
 
   public void onStart() {
+    isStarted = true;
     super.onStart();
     HomeState.listener = refreshHome;
     refreshHome.run();
@@ -1226,7 +1236,7 @@ public class MainActivity extends Activity {
   }
 
   public void onBackPressed() {
-    if (discovered != null) go(SETTINGS);
+    if (feedback != null || discovered != null) go(SETTINGS);
     else if (editingGroup != null) go(HOUSE);
     else if (sceneEdit != null || ruleTime != -3) go(SCENES);
     else if (page != REMOTE) go(REMOTE);
@@ -1632,6 +1642,10 @@ public class MainActivity extends Activity {
   ScrollView scroll;
 
   void go(int p) {
+    if (feedback != null) {
+      feedback.cancel();
+      feedback = null;
+    }
     discovered = null;
     page = p;
     house = p == HOUSE;
@@ -1725,6 +1739,15 @@ public class MainActivity extends Activity {
         LinearLayout line = box(card, true);
         action(line, "Rename", CHIP, () -> name(k, false));
         action(line, "Room photo", CHIP, () -> photo(k));
+        action(
+            card,
+            "Test device feedback",
+            CHIP,
+            () -> {
+              feedback = new Feedback(this, k);
+              render();
+              scroll.scrollTo(0, 0);
+            });
         section(card, "Fan speeds");
         LinearLayout levels = box(card, true);
         for (int max : new int[] {3, 6})

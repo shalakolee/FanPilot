@@ -200,6 +200,8 @@ class Radio {
   // The reference 26-byte payload has three bytes of Flags before its AD field.
   // Android manages these flags for connectable advertising. A 29-byte handset
   // payload already fills the 31-byte legacy limit and has no flags.
+  void started(Frame b) {}
+
   void transmit(Frame b, boolean flags) {
     AdvertiseData data = advertisement(b.bytes, b.service);
     AdvertiseSettings s =
@@ -213,6 +215,7 @@ class Radio {
         new AdvertiseCallback() {
           public void onStartSuccess(AdvertiseSettings settings) {
             if (this != current) return;
+            started(b);
             if (b.target != null && b.track) state.apply(b.target, b.command, b.a, b.x, b.y, false);
             if (pairDone != null) pairedBroadcast = true;
             if (app != null)

@@ -495,4 +495,63 @@ public class GroupTest {
     assertNull(find(a.root, "Cancel timer"));
     assertNotNull(find(a.root, "Reverse"));
   }
+
+  @Test
+  public void feedbackSeparatesEchoIdleAndRepeat() {
+    FeedbackStudy s = new FeedbackStudy(100, false);
+    s.sent.add(new byte[] {55, 22});
+    s.accept(110, "idle", new byte[] {3}, false);
+    for (int i = 0; i < 4; i++) {
+      long t = s.events[i] = 16000 + i * 4500;
+      s.accept(t + 50, "own", new byte[] {2, 55, 22}, false);
+      s.accept(t + 80, "idle", new byte[] {3}, false);
+      s.accept(t + 250, "fixture", new byte[] {(byte) (i % 2), 4}, true);
+      s.accept(t + 350, "fixture", new byte[] {(byte) (i % 2), 7}, true);
+      s.accept(t + 3000, "late", new byte[] {1}, false);
+    }
+    String r = s.report();
+    assertTrue(r.contains("Repeated bursts · 1"));
+    assertTrue(r.contains("Alternating data · 1"));
+    assertTrue(r.contains("Command echoes excluded · 4"));
+    assertEquals(2, s.sources.size());
+    assertFalse(r.contains("fixture"));
+  }
+
+  @Test
+  public void incompleteSignalsDoNotConfirmFeedback() {
+    FeedbackStudy s = new FeedbackStudy(100, false);
+    assertTrue(s.report().contains("Inconclusive"));
+    for (int i = 0; i < 4; i++) {
+      long t = s.events[i] = 16000 + i * 4500;
+      s.accept(t + 1, "random" + i, new byte[] {0}, false);
+      if (i < 2) s.accept(t + 50, "short", new byte[] {1}, true);
+    }
+    assertTrue(s.report().contains("No repeatable"));
+  }
+
+  @Test
+  public void powerUpSeparatesQuietSources() {
+    FeedbackStudy s = new FeedbackStudy(100, true);
+    s.accept(105, "old", new byte[] {1}, false);
+    s.events[0] = 20000;
+    s.accept(19500, "new", new byte[] {1}, false);
+    s.accept(20005, "old", new byte[] {1}, false);
+    s.accept(29999, "new", new byte[] {1}, true);
+    s.accept(30000, "late", new byte[] {1}, true);
+    assertTrue(s.report().contains("New after power-up · 1"));
+    assertEquals(3, s.packets);
+  }
+
+  @Test
+  public void feedbackNavigation() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    a.names.edit().putString("3-02227574-00-100056", "Office").apply();
+    a.go(MainActivity.SETTINGS);
+    find(a.root, "Test device feedback").performClick();
+    assertNotNull(find(a.root, "Listen for power-up"));
+    assertNotNull(find(a.root, "Light · Off / On"));
+    a.onBackPressed();
+    assertNull(a.feedback);
+    assertNotNull(find(a.root, "Rename"));
+  }
 }

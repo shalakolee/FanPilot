@@ -6,6 +6,14 @@
 
 ![Whole-house overview and sample group controls](preview.png)
 
+## Device feedback test (2.1)
+
+Select a single fixture, then open Settings → Test device feedback. Stay close, leave other remotes idle and avoid scheduled changes. Choose Light first. FanPilot listens for 15 seconds, then requests off and on twice. Watch the actual lamp. Brightness alternates 25% and 75% with the light already on. The separate fan test starts speed 1 twice and requests off after each start. Check that it stops. Leaving the test stops further transmissions and does not restore earlier settings.
+
+For a passive test, switch off the fixture at the wall before tapping Listen for power-up. After the quiet period tap Ready to switch on just before restoring power. FanPilot listens for 10 seconds without sending a command.
+
+Copy the report before leaving the screen. Include what physically changed. Only aggregate results are copied. Scan data stays in memory during the test. Command tests compare three-second samples after Android reports each broadcast started, excluding packets containing the transmitted payloads. A new source in at least three trials or a stable byte varying with both cycles is a clue. Unrelated devices can match by chance, and Android may miss broadcasts. No scan result is used to update room estimates.
+
 ## Room controls and groups
 
 If you have build 1, install the latest build over it once and configure updates for this repository. The package and signing identity are unchanged. The old update token is not used. You can revoke it if no other app needs it.
