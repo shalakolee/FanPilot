@@ -443,4 +443,56 @@ public class GroupTest {
     assertArrayEquals(
         Protocol.packet(old, 2, 233, 33, 64, 0, 255), Remote.testPacket(old, 2, 233, Remote.WARM));
   }
+
+  static android.view.View find(android.view.View v, String name) {
+    if (v instanceof android.widget.TextView
+            && name.contentEquals(((android.widget.TextView) v).getText())
+        || name.equals(v.getContentDescription())) return v;
+    if (v instanceof android.view.ViewGroup) {
+      android.view.ViewGroup g = (android.view.ViewGroup) v;
+      for (int i = 0; i < g.getChildCount(); i++) {
+        android.view.View item = find(g.getChildAt(i), name);
+        if (item != null) return item;
+      }
+    }
+    return null;
+  }
+
+  @Test
+  public void controlsAndNavigation() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    List<Integer> calls = new ArrayList<>();
+    a.radio =
+        new Radio(a) {
+          boolean ready(boolean scan) {
+            return true;
+          }
+
+          void send(String key, int cmd, int arg, int x, int y) {
+            calls.add(cmd);
+          }
+        };
+    a.saveFixture("a", "Desk");
+    assertNull(find(a.root, "Moon"));
+    find(a.root, "Night light").performClick();
+    find(a.root, "Fan + light off").performClick();
+    a.mark("a", true);
+    find(a.root, "Light for Desk").performClick();
+    a.mark("a", false);
+    find(a.root, "Light for Desk").performClick();
+    assertEquals(Arrays.asList(35, 111, 17, 16), calls);
+    find(a.nav, "Settings").performClick();
+    assertNotNull(find(a.root, "Rename"));
+    assertNotNull(find(a.root, "Check for updates"));
+    find(a.nav, "House").performClick();
+    assertNotNull(find(a.root, "Create group"));
+    find(a.nav, "Scenes").performClick();
+    assertNotNull(find(a.root, "Daily routines"));
+    find(a.nav, "Remote").performClick();
+    find(a.root, "Off timer").performClick();
+    assertNotNull(find(a.root, "Cancel timer"));
+    find(a.root, "Fan modes").performClick();
+    assertNull(find(a.root, "Cancel timer"));
+    assertNotNull(find(a.root, "Reverse"));
+  }
 }

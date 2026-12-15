@@ -1,0 +1,15 @@
+<resources>
+    <style name="FanPilot" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#1C0E19</item>
+        <item name="android:colorAccent">#FFB68F</item>
+        <item name="android:alertDialogTheme">@style/FanPilotDialog</item>
+        <item name="android:timePickerDialogTheme">@style/FanPilotDialog</item>
+    </style>
+    <style name="FanPilotDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_panel</item>
+        <item name="android:colorBackground">#361E2F</item>
+        <item name="android:colorAccent">#FFB68F</item>
+        <item name="android:textColorPrimary">#FFFBFF</item>
+        <item name="android:textColorSecondary">#D2BDD0</item>
+    </style>
+</resources>

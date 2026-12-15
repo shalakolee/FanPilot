@@ -91,61 +91,79 @@ final class Routines {
       String[] f = rule.split("/");
       items.add(time(Integer.parseInt(f[0])) + " · " + ACTIONS[Integer.parseInt(f[1])]);
     }
-    new AlertDialog.Builder(a)
-        .setTitle("Routines · " + a.title(k))
-        .setItems(
-            items.toArray(new String[0]),
-            (d, i) -> {
-              if (i == 0)
-                new TimePickerDialog(a, (v, h, m) -> choose(a, k, h * 60 + m), 22, 0, true).show();
-              else if (i < 3) {
-                EditText input = new EditText(a);
-                input.setHint("Latitude, longitude");
-                if (a.prefs.contains("latitude"))
-                  input.setText(
-                      a.prefs.getFloat("latitude", 0) + ", " + a.prefs.getFloat("longitude", 0));
-                new AlertDialog.Builder(a)
-                    .setTitle("Home coordinates")
-                    .setMessage(
-                        "Shared by all solar routines. Stored on this phone. Use negative values"
-                            + " for south or west.")
-                    .setView(input)
-                    .setPositiveButton(
-                        "Next",
-                        (dialog, w) -> {
-                          try {
-                            String[] f = input.getText().toString().split(",");
-                            float lat = Float.parseFloat(f[0]), lon = Float.parseFloat(f[1]);
-                            if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180))
-                              throw new IllegalArgumentException();
-                            a.prefs
-                                .edit()
-                                .putFloat("latitude", lat)
-                                .putFloat("longitude", lon)
-                                .apply();
-                            choose(a, k, -i);
-                          } catch (Exception e) {
-                            a.note("Enter latitude and longitude separated by a comma.");
-                          }
-                        })
-                    .setNegativeButton("Cancel", null)
-                    .show();
-              } else
-                a.confirm(
-                    "Delete routine?",
-                    items.get(i),
-                    "Delete",
-                    () -> change(a, k, rules.get(i - 3), false));
-            })
-        .setNegativeButton("Close", null)
-        .show();
+    LinearLayout card = a.panel();
+    a.section(card, "Daily routines");
+    if (a.ruleTime != -3) {
+      a.hint(card, time(a.ruleTime) + " every day");
+      for (int n = 0; n < ACTIONS.length; n++) {
+        int which = n;
+        a.action(
+            card,
+            ACTIONS[n],
+            MainActivity.CHIP,
+            () -> change(a, k, a.ruleTime + "/" + which, true));
+      }
+      a.small(
+          card,
+          "Cancel",
+          () -> {
+            a.ruleTime = -3;
+            a.render();
+          });
+      return;
+    }
+    a.hint(card, "Keep background sync on and your phone nearby.");
+    a.action(card, "Choose a time", MainActivity.CHIP, () -> schedule(a, k, 0));
+    LinearLayout row = a.box(card, true);
+    a.action(row, "Sunrise", MainActivity.CHIP, () -> schedule(a, k, 1));
+    a.action(row, "Sunset", MainActivity.CHIP, () -> schedule(a, k, 2));
+    for (int i = 0; i < rules.size(); i++) {
+      String rule = rules.get(i), label = items.get(i + 3);
+      a.small(
+          card,
+          label + "   ×",
+          () -> a.confirm("Delete routine?", label, "Delete", () -> change(a, k, rule, false)));
+    }
+  }
+
+  static void schedule(MainActivity a, String k, int i) {
+    if (i == 0) new TimePickerDialog(a, (v, h, m) -> choose(a, k, h * 60 + m), 22, 0, true).show();
+    else if (i < 3) {
+      EditText input = new EditText(a);
+      input.setHint("Latitude, longitude");
+      if (a.prefs.contains("latitude"))
+        input.setText(a.prefs.getFloat("latitude", 0) + ", " + a.prefs.getFloat("longitude", 0));
+      new AlertDialog.Builder(a)
+          .setTitle("Home coordinates")
+          .setMessage(
+              "Shared by all solar routines. Stored on this phone. Use negative values"
+                  + " for south or west.")
+          .setView(input)
+          .setPositiveButton(
+              "Next",
+              (dialog, w) -> {
+                try {
+                  String[] f = input.getText().toString().split(",");
+                  float lat = Float.parseFloat(f[0]), lon = Float.parseFloat(f[1]);
+                  if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180))
+                    throw new IllegalArgumentException();
+                  a.prefs.edit().putFloat("latitude", lat).putFloat("longitude", lon).apply();
+                  choose(a, k, -i);
+                } catch (Exception e) {
+                  a.ruleTime = -3;
+                  a.render();
+                  a.note("Enter latitude and longitude separated by a comma.");
+                }
+              })
+          .setNegativeButton("Cancel", null)
+          .show();
+    }
   }
 
   static void choose(MainActivity a, String k, int time) {
-    new AlertDialog.Builder(a)
-        .setTitle(time(time) + " every day")
-        .setItems(ACTIONS, (d, i) -> change(a, k, time + "/" + i, true))
-        .show();
+    a.ruleTime = time;
+    a.render();
+    a.scroll.post(() -> a.scroll.fullScroll(android.view.View.FOCUS_DOWN));
   }
 
   static void change(MainActivity a, String k, String rule, boolean add) {
@@ -154,6 +172,8 @@ final class Routines {
     else rules.remove(rule);
 
     a.prefs.edit().putStringSet(k + "rules", rules).apply();
+    a.ruleTime = -3;
+    a.render();
     a.note(
         add
             ? "Saved · keep background sync running. Android may delay routines."

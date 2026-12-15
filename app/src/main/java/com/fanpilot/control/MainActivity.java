@@ -93,9 +93,16 @@ public class MainActivity extends Activity {
     updater = new Updater(this);
     selected = prefs.getString("room", null);
     house = "house".equals(getIntent().getAction());
-    ScrollView scroll = new ScrollView(this);
+    page = house ? HOUSE : REMOTE;
+    shell = box(null, false);
+    shell.setBackgroundColor(BG);
+    scroll = new ScrollView(this);
+    shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+    nav = box(shell, true);
+    nav.setBackgroundColor(0xff281521);
+    nav.setPadding(dp(8), dp(3), dp(8), dp(4));
     scroll.setBackgroundColor(BG);
-    scroll.setOnApplyWindowInsetsListener(
+    shell.setOnApplyWindowInsetsListener(
         (v, in) -> {
           Insets i =
               in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -105,7 +112,7 @@ public class MainActivity extends Activity {
     root = box(null, false);
     root.setPadding(dp(14), dp(12), dp(14), dp(30));
     scroll.addView(root);
-    setContentView(scroll);
+    setContentView(shell);
     render();
     root.postDelayed(() -> updater.check(false), 1200);
   }
@@ -117,7 +124,6 @@ public class MainActivity extends Activity {
     root.removeCallbacks(tick);
     radio.stop();
     lights.clear();
-    if (selected != null && estimate != null) estimate.setText(lightSummary(selected));
     super.onStop();
   }
 
@@ -150,16 +156,32 @@ public class MainActivity extends Activity {
     if (!empty) prefs.edit().putString("room", k).apply();
     estimate = null;
     countdown = null;
-    if (empty) house = false;
+    if (empty) editingGroup = null;
+    if (empty && page != SETTINGS) {
+      page = REMOTE;
+      house = false;
+    }
+    if (house) page = HOUSE;
+    navigation(empty);
+    if (page == SETTINGS) {
+      if (discovered != null) discoveryPage();
+      else settingsPage(k);
+      return;
+    }
+    if (page == SCENES) {
+      scenePage(k);
+      return;
+    }
     if (house) {
       dashboard();
       return;
     }
+    int height = getResources().getDisplayMetrics().heightPixels;
+    boolean compact = height < dp(735);
     int h =
-        Math.min(
-            Math.max(dp(340), getResources().getDisplayMetrics().widthPixels),
-            Math.max(
-                dp(340), getResources().getDisplayMetrics().heightPixels - dp(empty ? 520 : 382)));
+        empty
+            ? Math.min(dp(340), Math.max(dp(176), height - dp(445)))
+            : Math.min(dp(358), Math.max(dp(202), height - dp(493)));
     FrameLayout header = new FrameLayout(this);
     root.addView(header, -1, h);
     ImageView photo = new ImageView(this);
@@ -180,46 +202,60 @@ public class MainActivity extends Activity {
     brand.setGravity(16);
     brand.setCompoundDrawables(icon("fan", 24, INK), null, null, null);
     brand.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-    TextView settings = label(top, "", 16, INK);
-    settings.setCompoundDrawables(icon("gear", 25, INK), null, null, null);
-    settings.setPadding(dp(12), dp(12), dp(12), dp(12));
-    settings.setContentDescription("Settings");
-    settings.setOnClickListener(
-        v -> {
-          if (empty) updates();
-          else options(k, keys);
-        });
     if (!empty) {
-      TextView groups = label(top, "House", 14, INK);
-      groups.setBackground(fill(0x77211321, 20));
-      groups.setGravity(17);
-      groups.setWidth(dp(74));
-      groups.setMinHeight(dp(40));
-      groups.setOnClickListener(v -> showHouse(true));
-      top.removeView(settings);
-      top.addView(settings);
-      int size = Math.min(dp(250), h - dp(140));
+      TextView link =
+          label(
+              top,
+              SyncService.active == null
+                  ? "Sync off"
+                  : SyncService.active.scan == null ? "Reconnecting" : "Sync on",
+              14,
+              INK);
+      link.setBackground(fill(0x88211121, 22));
+      link.setMinHeight(dp(48));
+      link.setGravity(17);
+      link.setPadding(dp(14), 0, dp(14), 0);
+      link.setOnClickListener(v -> sync());
+      int size =
+          Math.min(
+              getResources().getDisplayMetrics().widthPixels - dp(124), h - dp(compact ? 94 : 123));
       BrightnessDial dial =
           new BrightnessDial(this, prefs.getInt(k + "Brightness", 85), n -> dial(k, n));
       FrameLayout.LayoutParams pos = new FrameLayout.LayoutParams(size, size, Gravity.CENTER);
-      pos.topMargin = -dp(16);
+      pos.topMargin = -dp(6);
       header.addView(dial, pos);
+      for (boolean plus : new boolean[] {false, true}) {
+        LinearLayout side = box(null, true);
+        TextView b = hold(side, plus ? "+" : "−", k, plus ? 20 : 40);
+        b.setTextSize(26);
+        b.setTypeface(Typeface.DEFAULT);
+        b.setPadding(0, 0, 0, 0);
+        b.setContentDescription(plus ? "Brighten" : "Dim");
+        b.setBackground(fill(0x97311c2d, 24));
+        b.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
+        FrameLayout.LayoutParams param =
+            new FrameLayout.LayoutParams(
+                dp(48), dp(48), Gravity.CENTER_VERTICAL | (plus ? Gravity.END : Gravity.START));
+        param.setMargins(dp(12), -dp(6), dp(12), 0);
+        header.addView(side, param);
+      }
     }
     LinearLayout bottom = box(null, false);
     header.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
     LinearLayout rooms = box(bottom, true);
     int index = keys.indexOf(k);
     if (keys.size() > 1) arrow(rooms, "‹", keys, index, -1);
-    TextView name = label(rooms, empty ? "Your home" : title(k), 29, INK);
+    TextView name = label(rooms, empty ? "Your home" : title(k), compact ? 23 : 29, INK);
     name.setTypeface(Typeface.DEFAULT);
     name.setGravity(17);
     name.setMaxLines(1);
     name.setEllipsize(android.text.TextUtils.TruncateAt.END);
     name.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-    if (!empty) name.setOnClickListener(v -> picker());
+    if (!empty) name.setOnClickListener(v -> go(HOUSE));
     if (keys.size() > 1) {
       arrow(rooms, "›", keys, index, 1);
       LinearLayout dots = box(bottom, true);
+      if (compact) dots.setVisibility(View.GONE);
       dots.setGravity(17);
       for (int i = 0; i < keys.size() && keys.size() <= 14; i++) {
         View dot = new View(this);
@@ -241,7 +277,7 @@ public class MainActivity extends Activity {
           });
     }
     LinearLayout l = box(root, false);
-    l.setPadding(dp(16), dp(12), dp(16), dp(14));
+    l.setPadding(dp(14), dp(9), dp(14), dp(14));
     GradientDrawable panel =
         new GradientDrawable(
             GradientDrawable.Orientation.TL_BR, new int[] {PANEL, 0xff23101e, 0xff301927});
@@ -262,37 +298,64 @@ public class MainActivity extends Activity {
     }
     LinearLayout scenes = box(l, true);
     for (String s : new String[] {"Night", "Relax", "Focus"}) {
-      boolean on = s.equals(prefs.getString(k + "scene", ""));
-      TextView t = action(scenes, s, on ? GOLD : CHIP, () -> applyScene(k, s));
+      boolean on = !s.equals("Night") && s.equals(prefs.getString(k + "scene", ""));
+      TextView t =
+          action(
+              scenes,
+              s.equals("Night") ? "Night light" : s,
+              on ? GOLD : CHIP,
+              () -> {
+                if (s.equals("Night")) extra(k, 35, 0);
+                else applyScene(k, s);
+              });
       if (!on) t.setBackgroundColor(0);
       t.setTypeface(Typeface.DEFAULT);
-      t.setTextSize(16);
+      t.setTextSize(compact ? 14 : 16);
       t.setTextColor(on ? BG : MINT);
       t.setCompoundDrawables(
-          null, icon(s.toLowerCase(Locale.ROOT), 29, on ? BG : MINT), null, null);
-      t.setOnLongClickListener(
-          v -> {
-            saveScene(k, s);
-            return true;
-          });
+          null, icon(s.toLowerCase(Locale.ROOT), compact ? 23 : 29, on ? BG : MINT), null, null);
+      if (!s.equals("Night"))
+        t.setOnLongClickListener(
+            v -> {
+              editScene(s);
+              return true;
+            });
     }
     LinearLayout light = box(l, true);
-    heading(light, "Light", "lamp").setLayoutParams(new LinearLayout.LayoutParams(0, dp(56), 1));
-    action(light, "On", CHIP, () -> power(k, true));
-    action(light, "Off", CHIP, () -> power(k, false));
-    estimate = label(l, lightSummary(k), 14, MINT);
-    estimate.setOnClickListener(v -> correct(k));
-    LinearLayout quick = box(l, true);
-    hold(quick, "Dim", k, 40);
-    hold(quick, "Bright", k, 20);
-    hold(quick, "K −", k, 24);
-    action(quick, "Cycle", CHIP, () -> cycle(k));
-    hold(quick, "K +", k, 36);
+    LinearLayout desc = box(null, false);
+    light.addView(desc, new LinearLayout.LayoutParams(0, -2, 1));
+    TextView powerName = label(desc, "Light", 18, INK);
+    powerName.setPadding(dp(4), dp(8), 0, 0);
+    Boolean current = powerState(k);
+    estimate =
+        label(
+            desc,
+            current == null
+                ? (group(k) ? "Mixed / ?" : "Unknown")
+                : current ? "Est. on" : "Est. off",
+            12,
+            MUTED);
+    estimate.setPadding(dp(4), 0, 0, dp(8));
+    desc.setContentDescription("Correct light estimate");
+    desc.setOnClickListener(v -> correct(k));
+    lightSwitch(light, k);
+    light.addView(new View(this), dp(14), dp(1));
+    TextView off = action(light, "Fan + light off", GOLD, () -> extra(k, 111, 0));
+    off.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1.7f));
+    off.setCompoundDrawables(icon("power", 18, BG), null, null, null);
+    off.setCompoundDrawablePadding(dp(3));
+    off.setTextSize(14);
+    off.setPadding(dp(8), 0, dp(8), 0);
+    if (correcting) correction(l, k);
     slider(l, k, "Warmth", 50, 0);
     View divider = new View(this);
     divider.setBackgroundColor(0x55efdbed);
     l.addView(divider, -1, dp(1));
-    heading(l, "Fan speed", "fan").setMinHeight(dp(55));
+    LinearLayout speedTitle = box(l, true);
+    heading(speedTitle, "Fan speed", "fan")
+        .setLayoutParams(new LinearLayout.LayoutParams(0, dp(49), 1));
+    countdown = label(speedTitle, fanDetail(k), 13, MINT);
+    countdown.setMaxWidth(dp(152));
     LinearLayout speeds = box(l, true);
     speeds.setBackground(fill(0x18ffffff, 15));
     int max = maxSpeed(k);
@@ -312,42 +375,40 @@ public class MainActivity extends Activity {
               });
       if (!active) t.setBackgroundColor(0);
       t.setTypeface(Typeface.DEFAULT);
-      t.setMinHeight(dp(38));
+      t.setMinHeight(dp(48));
       t.setMinWidth(0);
       ((LinearLayout.LayoutParams) t.getLayoutParams()).setMargins(0, 0, 0, 0);
     }
-    LinearLayout modes = box(l, true);
+    LinearLayout pair = box(l, true);
     action(
-        modes,
-        "F / R",
-        CHIP,
-        () ->
-            menu(
-                "Wait for blades to stop",
-                new String[] {"Forward", "Reverse", "Toggle direction · may start fan"},
-                () -> extra(k, 21, 0),
-                () -> extra(k, 21, 1),
-                () -> extra(k, 71, 0)));
-    action(modes, "Breeze", CHIP, () -> extra(k, 51, 2));
-    action(modes, "Timer", CHIP, () -> timer(k));
-    LinearLayout tools = box(l, true);
-    action(tools, "All off", CHIP, () -> extra(k, 111, 0));
-    action(tools, "Moon", CHIP, () -> extra(k, 35, 0));
-    action(tools, "Modes", CHIP, () -> fanModes(k));
-    countdown = label(l, detail(k), 14, MINT);
-    LinearLayout features = box(l, true);
-    action(features, "My scenes", CHIP, () -> library(k));
-    action(features, "More", CHIP, () -> more(k));
-    action(l, syncTitle(), SyncService.active == null ? CHIP : MINT, this::sync);
-    status = label(l, "Hold Dim, Bright or K to repeat · estimates only", 13, MUTED);
+        pair,
+        advanced ? "Close modes" : "Fan modes",
+        advanced ? MINT : CHIP,
+        () -> {
+          advanced = !advanced;
+          timers = false;
+          render();
+          reveal();
+        });
+    action(
+        pair,
+        timers ? "Close timer" : "Off timer",
+        timers ? MINT : CHIP,
+        () -> {
+          timers = !timers;
+          advanced = false;
+          render();
+          reveal();
+        });
+    if (advanced) fanPanel(l, k);
+    if (timers) timerPanel(l, k);
+    if (!group(k)) savedButtons(l, k);
+    status = hint(l, "Tap Light to correct its estimate.");
     status.setGravity(17);
-    if (!group(k)) {
-      TextView remove = label(l, "Remove device", 15, GOLD);
-      remove.setGravity(17);
-      remove.setMinHeight(dp(48));
-      remove.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
-      remove.setOnClickListener(v -> removeDevice(k));
-    }
+  }
+
+  void reveal() {
+    if (advanced || timers) scroll.post(() -> scroll.smoothScrollBy(0, dp(270)));
   }
 
   void removeDevice(String k) {
@@ -369,6 +430,7 @@ public class MainActivity extends Activity {
   void extra(String k, int command, int arg) {
     if (!radio.ready(false)) return;
     for (String id : targets(k)) radio.send(id, command, arg, 0, 0);
+    if (command == 35) prefs.edit().remove(k + "scene").apply();
     if (command == 111 || command == 51) {
       SharedPreferences.Editor e = prefs.edit();
       List<String> ids = new ArrayList<>(targets(k));
@@ -412,21 +474,17 @@ public class MainActivity extends Activity {
     else prefs.edit().putBoolean(id + "estimate", value).apply();
     if (value == null) lights.remove(id);
     else lights.put(id, value);
-    if (selected != null && estimate != null) estimate.setText(lightSummary(selected));
   }
 
   void correct(String key) {
-    menu(
-        "What do you see? No command is sent.",
-        new String[] {"On", "Off", "Unknown"},
-        () -> mark(key, true),
-        () -> mark(key, false),
-        () -> mark(key, null));
+    correcting = !correcting;
+    render();
   }
 
   void mark(String key, Boolean value) {
     for (String id : targets(key)) updateLight(id, value);
-    if (house) render();
+    correcting = false;
+    render();
   }
 
   int res(String id) {
@@ -450,6 +508,7 @@ public class MainActivity extends Activity {
   }
 
   void changeRoom(List<String> keys, int i, int dir) {
+    advanced = timers = correcting = false;
     selected = keys.get((i + dir + keys.size()) % keys.size());
     render();
   }
@@ -460,73 +519,6 @@ public class MainActivity extends Activity {
     t.setWidth(dp(60));
     t.setContentDescription(dir < 0 ? "Previous room" : "Next room");
     t.setOnClickListener(v -> changeRoom(keys, i, dir));
-  }
-
-  void options(String k, List<String> keys) {
-    menu(
-        "FanPilot",
-        new String[] {
-          group(k) ? (ALL.equals(k) ? "Create group" : "Edit group") : "Edit fixture",
-          "Fixtures & groups",
-          "Remove device",
-          "Choose room photo",
-          "Reset room photo",
-          "Customize scenes",
-          "Add fixture",
-          "Turn off all lights",
-          "Updates"
-        },
-        () -> {
-          if (group(k)) groupEditor(ALL.equals(k) ? null : k);
-          else edit(k);
-        },
-        this::picker,
-        () -> {
-          if (!group(k)) removeDevice(k);
-          else {
-            List<String> ids = targets(k);
-            String[] labels = new String[ids.size()];
-            for (int i = 0; i < ids.size(); i++) labels[i] = title(ids.get(i));
-            new AlertDialog.Builder(this)
-                .setTitle("Remove device from FanPilot")
-                .setItems(labels, (d, i) -> removeDevice(ids.get(i)))
-                .show();
-          }
-        },
-        () -> {
-          prefs.edit().putString("photoTarget", k).apply();
-          startActivityForResult(
-              new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                  .setType("image/*")
-                  .addCategory(Intent.CATEGORY_OPENABLE),
-              8);
-        },
-        () -> {
-          prefs.edit().remove(k + "photo").apply();
-          render();
-        },
-        () ->
-            menu(
-                "Save current light settings to…",
-                new String[] {"Night", "Relax", "Focus"},
-                () -> saveScene(k, "Night"),
-                () -> saveScene(k, "Relax"),
-                () -> saveScene(k, "Focus")),
-        () ->
-            menu(
-                "Add fixture",
-                new String[] {"Auto detect", "Learn from remote"},
-                this::learn,
-                this::learnRemote),
-        () -> {
-          if (!radio.ready(false)) return;
-          for (String key : keys) {
-            if (!group(key)) send(key, 17);
-            prefs.edit().putBoolean(key + "power", false).remove(key + "scene").apply();
-          }
-          render();
-        },
-        this::updates);
   }
 
   String cachedUri;
@@ -572,37 +564,23 @@ public class MainActivity extends Activity {
         .start();
   }
 
-  void saveScene(String k, String s) {
-    int b = prefs.getInt(k + "Brightness", 85),
-        w = prefs.getInt(k + "Warmth", 50),
-        max = maxSpeed(k);
-    String[] items = new String[max + 2];
-    items[0] = "Leave fan unchanged";
-    items[1] = "Stop fan";
-    for (int i = 1; i <= max; i++) items[i + 1] = "Fan speed " + i;
-    new AlertDialog.Builder(this)
-        .setTitle(s + "  ·  " + b + "% light, " + w + "% warmth")
-        .setItems(
-            items,
-            (d, i) -> {
-              if (s.startsWith("#")) {
-                Set<String> list =
-                    new HashSet<>(prefs.getStringSet(k + "library", Collections.emptySet()));
-                list.add(s.substring(1));
-                prefs.edit().putStringSet(k + "library", list).apply();
-              }
-              prefs
-                  .edit()
-                  .putInt(k + s + "b", b)
-                  .putInt(k + s + "w", w)
-                  .putInt(k + s + "f", i - 1)
-                  .remove(k + "scene")
-                  .apply();
-              render();
-              note(s + " saved for " + title(k));
-            })
-        .setNegativeButton("Cancel", null)
-        .show();
+  void saveScene(String k, String s, int fan) {
+    int b = prefs.getInt(k + "Brightness", 85), w = prefs.getInt(k + "Warmth", 50);
+    sceneEdit = null;
+    if (s.startsWith("#")) {
+      Set<String> list = new HashSet<>(prefs.getStringSet(k + "library", Collections.emptySet()));
+      list.add(s.substring(1));
+      prefs.edit().putStringSet(k + "library", list).apply();
+    }
+    prefs
+        .edit()
+        .putInt(k + s + "b", b)
+        .putInt(k + s + "w", w)
+        .putInt(k + s + "f", fan)
+        .remove(k + "scene")
+        .apply();
+    render();
+    note("Scene saved for " + title(k));
   }
 
   void applyScene(String k, String s) {
@@ -630,8 +608,13 @@ public class MainActivity extends Activity {
   void slider(LinearLayout l, String k, String title, int def, int min) {
     int v = prefs.getInt(k + title, def);
     LinearLayout row = box(l, true);
-    label(row, title, 16, INK).setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-    TextView t = label(row, v + "%", 16, INK);
+    label(row, title, 16, INK);
+    TextView t = label(row, v + "%", 14, MUTED);
+    t.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+    TextView cycle = label(row, "Cycle color", 14, GOLD);
+    cycle.setGravity(17);
+    cycle.setMinHeight(dp(38));
+    cycle.setOnClickListener(vw -> cycle(k));
     SeekBar bar = new SeekBar(this);
     bar.setMin(min);
     bar.setMax(100);
@@ -660,7 +643,18 @@ public class MainActivity extends Activity {
     GradientDrawable thumb = fill(Color.WHITE, 10);
     thumb.setSize(dp(20), dp(20));
     bar.setThumb(thumb);
-    l.addView(bar, -1, dp(42));
+    LinearLayout trackRow = box(l, true);
+    TextView cooler = hold(trackRow, "−", k, 36);
+    trackRow.addView(bar, new LinearLayout.LayoutParams(0, dp(48), 1));
+    TextView warmer = hold(trackRow, "+", k, 24);
+    for (TextView button : new TextView[] {cooler, warmer}) {
+      button.setContentDescription(button == cooler ? "Cooler" : "Warmer");
+      button.setTextSize(22);
+      button.setTextColor(button == cooler ? 0xffc5e1ff : GOLD);
+      button.setBackgroundColor(0);
+      button.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
+    }
+
     bar.setOnSeekBarChangeListener(
         new SeekBar.OnSeekBarChangeListener() {
           boolean dragging;
@@ -760,27 +754,13 @@ public class MainActivity extends Activity {
     return d;
   }
 
-  void picker() {
-    List<String> keys = rooms();
-    List<String> labels = new ArrayList<>();
-    for (String key : keys)
-      labels.add(title(key) + (group(key) ? "  ·  " + targets(key).size() + " devices" : ""));
-    labels.add("＋ Create group");
-    new AlertDialog.Builder(this)
-        .setTitle("Fixtures & groups")
-        .setItems(
-            labels.toArray(new String[0]),
-            (d, i) -> {
-              if (i == keys.size()) groupEditor(null);
-              else {
-                selected = keys.get(i);
-                render();
-              }
-            })
-        .show();
-  }
-
   void groupEditor(String key) {
+    if (!house) {
+      go(HOUSE);
+      editingGroup = key == null ? "" : key;
+      render();
+      return;
+    }
     List<String> ids = devices();
     String[] labels = new String[ids.size()];
     boolean[] chosen = new boolean[ids.size()];
@@ -793,37 +773,53 @@ public class MainActivity extends Activity {
     input.setHint("Group name");
     input.setSingleLine();
     if (key != null) input.setText(title(key));
-    AlertDialog.Builder b =
-        new AlertDialog.Builder(this)
-            .setCustomTitle(input)
-            .setMultiChoiceItems(labels, chosen, (d, i, on) -> chosen[i] = on)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Save", null);
+    editingGroup = key == null ? "" : key;
+    LinearLayout card = panel();
+    section(card, key == null ? "Create group" : "Edit group");
+    card.addView(input, -1, dp(52));
+    for (int i = 0; i < ids.size(); i++) {
+      int index = i;
+      CheckBox check = new CheckBox(this);
+      check.setText(labels[i]);
+      check.setTextColor(INK);
+      check.setMinHeight(dp(48));
+      check.setChecked(chosen[i]);
+      check.setOnCheckedChangeListener((v, on) -> chosen[index] = on);
+      card.addView(check);
+    }
     if (key != null)
-      b.setNeutralButton(
-          "Delete",
-          (d, w) ->
+      small(
+          card,
+          "Delete group",
+          () ->
               confirm(
-                  "Delete group?", "Your fixtures will stay paired.", "Delete", () -> forget(key)));
-    AlertDialog dialog = b.show();
-    dialog
-        .getButton(-1)
-        .setOnClickListener(
-            v -> {
-              String label = input.getText().toString().trim();
-              Set<String> picked = new HashSet<>();
-              for (int i = 0; i < ids.size(); i++) if (chosen[i]) picked.add(ids.get(i));
-              if (label.isEmpty() || label.equalsIgnoreCase("All devices") || picked.isEmpty()) {
-                note("Name the group and select at least one fixture");
-                return;
-              }
-              String id = key == null ? "@" + UUID.randomUUID() : key;
-              names.edit().putString(id, label).apply();
-              prefs.edit().putStringSet(id + "members", picked).remove(id + "scene").apply();
-              selected = id;
-              dialog.dismiss();
-              render();
-            });
+                  "Delete group?",
+                  "Your fixtures will stay paired.",
+                  "Delete",
+                  () -> {
+                    editingGroup = null;
+                    forget(key);
+                  }));
+    LinearLayout actions = box(card, true);
+    action(actions, "Cancel", CHIP, () -> go(HOUSE));
+    action(
+        actions,
+        "Save group",
+        GOLD,
+        () -> {
+          String label = input.getText().toString().trim();
+          Set<String> picked = new HashSet<>();
+          for (int i = 0; i < ids.size(); i++) if (chosen[i]) picked.add(ids.get(i));
+          if (label.isEmpty() || label.equalsIgnoreCase("All devices") || picked.isEmpty()) {
+            note("Name the group and select at least one fixture");
+            return;
+          }
+          String id = key == null ? "@" + UUID.randomUUID() : key;
+          names.edit().putString(id, label).apply();
+          prefs.edit().putStringSet(id + "members", picked).remove(id + "scene").apply();
+          selected = id;
+          go(REMOTE);
+        });
   }
 
   void forget(String key) {
@@ -861,22 +857,6 @@ public class MainActivity extends Activity {
       tone(k);
     }
     render();
-  }
-
-  void menu(String title, String[] labels, Runnable... actions) {
-    new AlertDialog.Builder(this)
-        .setTitle(title)
-        .setItems(labels, (d, i) -> actions[i].run())
-        .show();
-  }
-
-  void updates() {
-    menu(
-        versionLabel(),
-        new String[] {"Set up automatic checks", "Check for updates", "Install downloaded update"},
-        updater::configure,
-        () -> updater.check(true),
-        updater::install);
   }
 
   void confirm(String title, String body, String ok, Runnable run) {
@@ -955,7 +935,7 @@ public class MainActivity extends Activity {
     String k = candidates.get(index);
     if (reference == null && names.contains(k)) {
       selected = k;
-      render();
+      go(REMOTE);
       note("Already saved as " + title(k));
       return;
     }
@@ -967,8 +947,8 @@ public class MainActivity extends Activity {
         label(
             controls,
             (reference == null ? "" : "Testing " + title(reference) + ". ")
-                + "Newest versions first. Start at half brightness. Try Moon and Warm to check"
-                + " extra controls. Use On only with the light off.",
+                + "Newest versions first. Start at half brightness. Try Night light and Warm to"
+                + " check extra controls. Use On only with the light off.",
             15,
             INK);
     LinearLayout row = box(controls, true);
@@ -991,7 +971,7 @@ public class MainActivity extends Activity {
       action(
           step == 0 || step >= Remote.MOON ? features : row,
           step == Remote.MOON
-              ? "Moon"
+              ? "Night light"
               : step == Remote.WARM
                   ? "Warm"
                   : step == Remote.SET_LOW
@@ -1078,31 +1058,55 @@ public class MainActivity extends Activity {
       note("No new profiles. Try learning or pairing directly.");
       return;
     }
-    String[] labels = new String[keys.size()];
-    boolean[] chosen = new boolean[keys.size()];
-    for (int i = 0; i < labels.length; i++)
-      labels[i] =
+    go(SETTINGS);
+    discovered = keys;
+    render();
+  }
+
+  List<String> discovered;
+
+  void discoveryPage() {
+    pageTitle(
+        "Detected devices", "Select the signals you recognize in the order you activated them.");
+    LinearLayout card = panel();
+    Set<String> choices = new LinkedHashSet<>();
+    for (String key : discovered) {
+      String signal = Protocol.formats(key).get(0);
+      CheckBox check = new CheckBox(this);
+      check.setText(
           "Signal "
-              + (i + 1)
+              + (discovered.indexOf(key) + 1)
               + "  ·  "
-              + Protocol.formats(keys.get(i)).get(0).substring(2, 10)
+              + signal.substring(2, 10)
               + " / "
-              + Protocol.formats(keys.get(i)).get(0).substring(11, 13);
-    new AlertDialog.Builder(this)
-        .setTitle("Select your fixtures in discovery order")
-        .setMultiChoiceItems(labels, chosen, (d, i, on) -> chosen[i] = on)
-        .setPositiveButton(
-            "Add devices",
-            (d, w) -> {
-              for (int i = 0; i < keys.size(); i++)
-                if (chosen[i]) {
-                  selected = keys.get(i);
-                  names.edit().putString(selected, "Fixture " + (devices().size() + 1)).apply();
-                }
-              render();
-            })
-        .setNegativeButton("Cancel", null)
-        .show();
+              + signal.substring(11, 13));
+      check.setTextColor(INK);
+      check.setMinHeight(dp(52));
+      check.setOnCheckedChangeListener(
+          (v, on) -> {
+            if (on) choices.add(key);
+            else choices.remove(key);
+          });
+      card.addView(check);
+    }
+    action(
+        card,
+        "Add selected devices",
+        GOLD,
+        () -> {
+          if (choices.isEmpty()) {
+            note("Choose at least one device");
+            return;
+          }
+          for (String key : discovered)
+            if (choices.contains(key)) {
+              selected = key;
+              names.edit().putString(key, "Fixture " + (devices().size() + 1)).apply();
+            }
+          go(REMOTE);
+        });
+    small(card, "Cancel", () -> go(SETTINGS));
+    status = hint(root, "");
   }
 
   void add() {
@@ -1147,7 +1151,7 @@ public class MainActivity extends Activity {
   void saveFixture(String k, String s) {
     names.edit().putString(k, s).apply();
     selected = k;
-    render();
+    go(REMOTE);
   }
 
   void pair(String k) {
@@ -1186,46 +1190,11 @@ public class MainActivity extends Activity {
         });
   }
 
-  void edit(String k) {
-    int max = maxSpeed(k);
-    boolean remote = Remote.learned(k);
-    menu(
-        title(k)
-            + (remote
-                ? "  ·  Remote"
-                : (k.startsWith("A-") || k.startsWith("M:"))
-                    ? "  ·  Auto"
-                    : "  ·  V" + k.charAt(0)),
-        new String[] {
-          "Learn with this fixture",
-          "Rename",
-          "Use " + (9 - max) + " speeds",
-          remote ? "Learn another remote" : "Pair this fixture",
-          "Remove from phone"
-        },
-        () -> calibrate(k),
-        () -> name(k, false),
-        () -> {
-          prefs.edit().putInt(k + "max", 9 - max).apply();
-          render();
-        },
-        () -> {
-          if (remote) learnRemote();
-          else pair(k);
-        },
-        () ->
-            confirm(
-                "Remove fixture?",
-                "This deletes the local profile. Your physical fixture stays paired.",
-                "Remove",
-                () -> forget(k)));
-  }
-
   boolean house, holding;
   final Runnable refreshHome =
       () -> {
         readEstimates();
-        if (!holding) render();
+        if (!holding && this.editingGroup == null && discovered == null) render();
       };
 
   void readEstimates() {
@@ -1237,8 +1206,8 @@ public class MainActivity extends Activity {
   final Runnable tick =
       new Runnable() {
         public void run() {
-          if (house) render();
-          else if (countdown != null && selected != null) countdown.setText(detail(selected));
+          if (house && editingGroup == null) render();
+          else if (countdown != null && selected != null) countdown.setText(fanDetail(selected));
           root.postDelayed(this, 15000);
         }
       };
@@ -1257,14 +1226,15 @@ public class MainActivity extends Activity {
   }
 
   public void onBackPressed() {
-    if (house) showHouse(false);
+    if (discovered != null) go(SETTINGS);
+    else if (editingGroup != null) go(HOUSE);
+    else if (sceneEdit != null || ruleTime != -3) go(SCENES);
+    else if (page != REMOTE) go(REMOTE);
     else super.onBackPressed();
   }
 
   void showHouse(boolean enabled) {
-    house = enabled;
-    render();
-    ((ScrollView) root.getParent()).scrollTo(0, 0);
+    go(enabled ? HOUSE : REMOTE);
   }
 
   String syncTitle() {
@@ -1313,6 +1283,15 @@ public class MainActivity extends Activity {
     }
   }
 
+  String fanDetail(String k) {
+    String d = detail(k);
+    if (d.startsWith("Fan ")) {
+      int dot = d.indexOf(" · ");
+      return dot == -1 ? "" : d.substring(dot + 3);
+    }
+    return d;
+  }
+
   String detail(String id) {
     if (group(id)) {
       int timers = 0;
@@ -1328,7 +1307,7 @@ public class MainActivity extends Activity {
       }
       if (timers > 0)
         return timers
-            + " timers · next in "
+            + (timers == 1 ? " timer · " : " timers · next in ")
             + ((soon - System.currentTimeMillis() + 59999) / 60000)
             + " min";
     }
@@ -1351,14 +1330,13 @@ public class MainActivity extends Activity {
 
   void dashboard() {
     root.setPadding(dp(16), dp(16), dp(16), dp(30));
-    LinearLayout bar = box(root, true);
-    TextView title = label(bar, "Whole house", 27, INK);
-    title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-    TextView back = label(bar, "Remote  ›", 16, GOLD);
-    back.setMinHeight(dp(48));
-    back.setGravity(17);
-    back.setOnClickListener(v -> showHouse(false));
-    label(root, devices().size() + " devices  ·  " + lightSummary(ALL), 14, MUTED);
+    label(root, "Whole house", 27, INK);
+    if (editingGroup != null) {
+      groupEditor(editingGroup.isEmpty() ? null : editingGroup);
+      status = hint(root, "");
+      return;
+    }
+    label(root, lightSummary(ALL), 14, MUTED);
     LinearLayout actions = box(root, true);
     action(
         actions,
@@ -1387,22 +1365,20 @@ public class MainActivity extends Activity {
     for (String id : devices()) {
       LinearLayout card = panel(), row = box(card, true);
       TextView name = heading(row, title(id), "lamp");
+      name.setMaxLines(1);
+      name.setEllipsize(android.text.TextUtils.TruncateAt.END);
       name.setLayoutParams(new LinearLayout.LayoutParams(0, dp(50), 1));
+      lightSwitch(row, id);
       Boolean light = lights.get(id);
-      TextView badge =
-          label(
-              row,
-              light == null ? "Unknown" : light ? "On" : "Off",
-              15,
-              light == null ? MUTED : light ? GOLD : MINT);
-      badge.setBackground(fill(CHIP, 12));
-      badge.setPadding(dp(15), dp(7), dp(15), dp(7));
-      badge.setOnClickListener(v -> correct(id));
       String bright =
           prefs.contains(id + "Brightness")
               ? prefs.getInt(id + "Brightness", 0) + "% light · "
               : "";
-      label(card, bright + detail(id), 15, INK);
+      label(
+          card,
+          (light == null ? "Unknown" : light ? "On" : "Off") + "  ·  " + bright + detail(id),
+          15,
+          INK);
       long changed = prefs.getLong(id + "changed", 0);
       if (changed != 0)
         label(
@@ -1419,8 +1395,6 @@ public class MainActivity extends Activity {
             showHouse(false);
           });
       LinearLayout buttons = box(card, true);
-      action(buttons, "Light on", CHIP, () -> power(id, true));
-      action(buttons, "Light off", CHIP, () -> power(id, false));
       action(
           buttons,
           "Fan off",
@@ -1428,19 +1402,53 @@ public class MainActivity extends Activity {
           () -> {
             if (radio.ready(false)) speed(id, 0);
           });
+      action(buttons, "Fan + light off", CHIP, () -> extra(id, 111, 0));
     }
-    action(
-        root,
-        "Fixtures & groups",
-        CHIP,
+    LinearLayout groups = panel();
+    section(groups, "Groups");
+    for (String g : rooms())
+      if (group(g)) {
+        LinearLayout row = box(groups, true);
+        action(
+            row,
+            title(g),
+            CHIP,
+            () -> {
+              selected = g;
+              go(REMOTE);
+            });
+        if (!ALL.equals(g))
+          small(
+              row,
+              "Edit",
+              () -> {
+                editingGroup = g;
+                render();
+                scroll.scrollTo(0, 0);
+              });
+      }
+    small(
+        groups,
+        "Create group",
         () -> {
-          house = false;
+          editingGroup = "";
           render();
-          picker();
+          scroll.scrollTo(0, 0);
+        });
+    LinearLayout home = panel();
+    section(home, "House controls");
+    action(home, "Lights off only", CHIP, () -> power(ALL, false));
+    action(
+        home,
+        "Add a device",
+        GOLD,
+        () -> {
+          go(SETTINGS);
+          scroll.post(() -> scroll.scrollTo(0, addPanel.getTop()));
         });
   }
 
-  void hold(LinearLayout row, String text, String k, int direction) {
+  TextView hold(LinearLayout row, String text, String k, int direction) {
     Runnable step =
         () -> {
           if (!radio.ready(false) || radio.current != null || !radio.queue.isEmpty()) return;
@@ -1478,42 +1486,7 @@ public class MainActivity extends Activity {
           }
           return false;
         });
-  }
-
-  void timer(String k) {
-    String[] choices = {
-      "15 min",
-      "30 min",
-      "1 hour",
-      "2 hours",
-      "3 hours",
-      "4 hours",
-      "6 hours · phone",
-      "8 hours · phone",
-      "Custom · phone",
-      "Cancel timer"
-    };
-    new AlertDialog.Builder(this)
-        .setTitle("Off timer · " + title(k))
-        .setItems(
-            choices,
-            (d, i) -> {
-              if (i == 8) {
-                NumberPicker n = new NumberPicker(this);
-                n.setMinValue(15);
-                n.setMaxValue(480);
-                n.setValue(90);
-                new AlertDialog.Builder(this)
-                    .setTitle("Minutes · phone timer")
-                    .setView(n)
-                    .setPositiveButton("Start", (v, w) -> setTimer(k, n.getValue(), true))
-                    .setNegativeButton("Cancel", null)
-                    .show();
-              } else
-                setTimer(
-                    k, new int[] {15, 30, 60, 120, 180, 240, 360, 480, 0, 0}[i], i == 6 || i == 7);
-            })
-        .show();
+    return b;
   }
 
   void setTimer(String k, int minutes, boolean phone) {
@@ -1553,127 +1526,20 @@ public class MainActivity extends Activity {
                 : "Timer requested · verify on fixture");
   }
 
-  void fanModes(String k) {
-    menu(
-        "Fan modes",
-        new String[] {
-          "Natural breeze",
-          "Sleep mode",
-          "Slow down every 15 min",
-          "Normal · stop slowing down",
-          "Toggle beep · experimental"
-        },
-        () -> extra(k, 51, 2),
-        () -> extra(k, 51, 1),
-        () -> {
-          if (SyncService.active == null) {
-            note("Enable sync first, then choose slow down.");
-            sync();
-            return;
-          }
-          boolean any = false;
-          for (String id : targets(k))
-            if (prefs.getInt(id + "speed", 0) > 1) {
-              prefs.edit().putLong(id + "ramp", System.currentTimeMillis() + 900000).apply();
-              any = true;
-            }
-          note(any ? "Slowing to speed 1 · keep sync on" : "Select speed 2 or higher first.");
-          render();
-        },
-        () -> {
-          for (String id : targets(k)) prefs.edit().remove(id + "ramp").apply();
-          extra(k, 51, 0);
-        },
-        () ->
-            confirm(
-                "Toggle fixture beep?",
-                "Only some receivers support this command. It can turn sound on or off.",
-                "Send",
-                () -> extra(k, 72, 0)));
-  }
-
-  void library(String k) {
-    List<String> names = new ArrayList<>(prefs.getStringSet(k + "library", Collections.emptySet()));
-    Collections.sort(names);
-    names.add(0, "Save current settings…");
-    new AlertDialog.Builder(this)
-        .setTitle("My scenes")
-        .setItems(
-            names.toArray(new String[0]),
-            (d, i) -> {
-              if (i == 0) {
-                EditText input = new EditText(this);
-                input.setHint("Scene name");
-                input.setSingleLine();
-                new AlertDialog.Builder(this)
-                    .setTitle("New scene")
-                    .setView(input)
-                    .setPositiveButton(
-                        "Next",
-                        (v, w) -> {
-                          String n = input.getText().toString().trim();
-                          if (n.isEmpty() || names.contains(n)) {
-                            note("Choose a new name");
-                            return;
-                          }
-                          saveScene(k, "#" + n);
-                        })
-                    .setNegativeButton("Cancel", null)
-                    .show();
-              } else {
-                String n = names.get(i);
-                menu(
-                    n,
-                    new String[] {"Apply", "Replace with current settings", "Delete"},
-                    () -> applyScene(k, "#" + n),
-                    () -> saveScene(k, "#" + n),
-                    () ->
-                        confirm(
-                            "Delete scene?",
-                            n,
-                            "Delete",
-                            () -> {
-                              Set<String> list =
-                                  new HashSet<>(
-                                      prefs.getStringSet(k + "library", Collections.emptySet()));
-                              list.remove(n);
-                              String s = k + "#" + n;
-                              prefs
-                                  .edit()
-                                  .putStringSet(k + "library", list)
-                                  .remove(s + "b")
-                                  .remove(s + "w")
-                                  .remove(s + "f")
-                                  .apply();
-                            }));
-              }
-            })
-        .show();
-  }
-
-  void more(String k) {
-    if (group(k)) {
-      menu(
-          "Group",
-          new String[] {"Edit group", "Choose widget target"},
-          () -> groupEditor(ALL.equals(k) ? null : k),
-          () -> pin(k));
+  void ramp(String k) {
+    if (SyncService.active == null) {
+      note("Enable sync first, then choose slow down.");
+      sync();
       return;
     }
-    menu(
-        title(k),
-        new String[] {
-          "Routines",
-          "Learn a button",
-          "Saved buttons",
-          "Choose widget target",
-          "Setup · edit fixture"
-        },
-        () -> Routines.show(this, k),
-        () -> learnButton(k),
-        () -> buttons(k),
-        () -> pin(k),
-        () -> edit(k));
+    boolean any = false;
+    for (String id : targets(k))
+      if (prefs.getInt(id + "speed", 0) > 1) {
+        prefs.edit().putLong(id + "ramp", System.currentTimeMillis() + 900000).apply();
+        any = true;
+      }
+    note(any ? "Slowing to speed 1 · keep sync on" : "Select speed 2 or higher first.");
+    render();
   }
 
   void pin(String k) {
@@ -1740,37 +1606,409 @@ public class MainActivity extends Activity {
         30000);
   }
 
-  void buttons(String k) {
-    List<String> list = new ArrayList<>(prefs.getStringSet(k + "buttons", Collections.emptySet()));
-    if (list.isEmpty()) {
-      learnButton(k);
+  void sendButton(String k, String key) {
+    String[] parts = prefs.getString(key, "").split("/");
+    String source = parts[0];
+    int b = Integer.parseInt(parts[1]);
+    int c = b >>> 24, a = (b >>> 16) & 255, x = (b >>> 8) & 255, y = b & 255;
+    if (source.startsWith("R:1-") && c != 33) {
+      if (c == 49 || c == 50) {
+        a = c == 50 ? 32 : 0;
+        c = 49;
+      } else if (c == 21 || c == 51 || c == 65 || c == 81) {
+        a = x;
+        if (c == 81) c = 65;
+      }
+    }
+    if (radio.ready(false)) radio.sendAs(source, k, c, a, x, y);
+  }
+
+  static final int REMOTE = 0, HOUSE = 1, SCENES = 2, SETTINGS = 3;
+  int page = REMOTE;
+  boolean correcting, advanced, timers;
+  String sceneEdit, editingGroup;
+  int ruleTime = -3;
+  LinearLayout shell, nav;
+  ScrollView scroll;
+
+  void go(int p) {
+    discovered = null;
+    page = p;
+    house = p == HOUSE;
+    correcting = false;
+    advanced = false;
+    timers = false;
+    sceneEdit = null;
+    editingGroup = null;
+    ruleTime = -3;
+    render();
+    scroll.scrollTo(0, 0);
+  }
+
+  void navigation(boolean empty) {
+    nav.removeAllViews();
+    String[] text = {"Remote", "House", "Scenes", "Settings"},
+        icons = {"fan", "home", "scenes", "gear"};
+    for (int i = 0; i < 4; i++) {
+      int n = i;
+      boolean active = page == i;
+      TextView t = action(nav, text[i], CHIP, () -> go(n));
+      t.setTextSize(12);
+      t.setPadding(0, dp(6), 0, dp(6));
+      t.setMinWidth(0);
+      t.setSelected(active);
+      t.setEnabled(!empty || n == 0 || n == 3);
+      int c = active ? GOLD : MUTED;
+      t.setTextColor(c);
+      t.setAlpha(t.isEnabled() ? 1 : .4f);
+      t.setBackground(active ? fill(0xff452835, 16) : null);
+      t.setCompoundDrawables(null, icon(icons[i], 22, c), null, null);
+      t.setCompoundDrawablePadding(dp(3));
+    }
+  }
+
+  TextView section(LinearLayout l, String text) {
+    TextView t = label(l, text, 18, INK);
+    t.setTypeface(Typeface.DEFAULT_BOLD);
+    t.setPadding(dp(4), dp(8), dp(4), dp(8));
+    return t;
+  }
+
+  TextView hint(LinearLayout l, String text) {
+    return label(l, text, 14, MUTED);
+  }
+
+  void pageTitle(String title, String subtitle) {
+    root.setPadding(dp(16), dp(16), dp(16), dp(24));
+    label(root, title, 28, INK);
+    if (subtitle != null) hint(root, subtitle);
+  }
+
+  void small(LinearLayout l, String text, Runnable run) {
+    TextView t = action(l, text, CHIP, run);
+    t.setTextColor(GOLD);
+    t.setBackgroundColor(0);
+    t.setTextSize(14);
+  }
+
+  void photo(String k) {
+    prefs.edit().putString("photoTarget", k).apply();
+    startActivityForResult(
+        new Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .setType("image/*")
+            .addCategory(Intent.CATEGORY_OPENABLE),
+        8);
+  }
+
+  LinearLayout addPanel;
+
+  void settingsPage(String k) {
+    pageTitle("Settings", null);
+    if (k != null) {
+      LinearLayout card = panel();
+      heading(card, title(k), group(k) ? "home" : "lamp");
+      if (group(k)) {
+        hint(card, targets(k).size() + " devices");
+        action(
+            card,
+            ALL.equals(k) ? "Create group" : "Edit group",
+            CHIP,
+            () -> groupEditor(ALL.equals(k) ? null : k));
+      } else {
+        hint(
+            card,
+            Remote.learned(k)
+                ? Remote.label(k)
+                : k.startsWith("A-") || k.startsWith("M:")
+                    ? "Automatic format"
+                    : "V" + k.charAt(0));
+        LinearLayout line = box(card, true);
+        action(line, "Rename", CHIP, () -> name(k, false));
+        action(line, "Room photo", CHIP, () -> photo(k));
+        section(card, "Fan speeds");
+        LinearLayout levels = box(card, true);
+        for (int max : new int[] {3, 6})
+          action(
+              levels,
+              max + " speeds",
+              maxSpeed(k) == max ? MINT : CHIP,
+              () -> {
+                prefs.edit().putInt(k + "max", max).apply();
+                render();
+              });
+      }
+      if (group(k)) action(card, "Room photo", CHIP, () -> photo(k));
+      if (prefs.contains(k + "photo"))
+        small(
+            card,
+            "Reset photo",
+            () -> {
+              prefs.edit().remove(k + "photo").apply();
+              render();
+            });
+      small(
+          card,
+          k.equals(prefs.getString("widgetTarget", ""))
+              ? "Widget controls this room"
+              : "Use for home screen widget",
+          () -> {
+            pin(k);
+            render();
+          });
+    }
+    LinearLayout add = panel();
+    addPanel = add;
+    section(add, "Add a device");
+    action(add, "Learn from remote", GOLD, this::learnRemote);
+    action(add, "Auto detect", CHIP, this::learn);
+    if (k != null) {
+      LinearLayout bg = panel();
+      section(bg, "Remote sync");
+      hint(bg, "Follow remote presses and run schedules in the background.");
+      action(bg, syncTitle(), SyncService.active == null ? CHIP : MINT, this::sync);
+      if (!group(k)) {
+        LinearLayout pair = panel();
+        section(pair, "Remote for " + title(k));
+        action(pair, "Learn with this fixture", CHIP, () -> calibrate(k));
+        if (!Remote.learned(k)) action(pair, "Pair at wall switch", CHIP, () -> pair(k));
+        action(pair, "Learn a button", CHIP, () -> learnButton(k));
+        small(
+            pair,
+            "Toggle beep · experimental",
+            () ->
+                confirm(
+                    "Toggle fixture beep?",
+                    "Only some receivers support this command.",
+                    "Send",
+                    () -> extra(k, 72, 0)));
+      }
+    }
+    LinearLayout update = panel();
+    section(update, "Updates");
+    hint(update, versionLabel());
+    action(update, "Check for updates", CHIP, () -> updater.check(true));
+    small(update, "Set up automatic checks", updater::configure);
+    small(update, "Install downloaded update", updater::install);
+    if (k != null && !group(k)) small(root, "Remove " + title(k), () -> removeDevice(k));
+    status = hint(root, "");
+  }
+
+  Boolean powerState(String key) {
+    Boolean value = null;
+    for (String id : targets(key)) {
+      Boolean next = lights.get(id);
+      if (next == null || value != null && !next.equals(value)) return null;
+      value = next;
+    }
+    return value;
+  }
+
+  void lightSwitch(LinearLayout row, String k) {
+    Boolean current = powerState(k);
+    Switch sw = new Switch(this);
+    sw.setContentDescription("Light for " + title(k));
+    sw.setStateDescription(
+        current == null
+            ? "Unknown or mixed. Tap to turn on."
+            : current ? "Estimated on" : "Estimated off");
+    sw.setChecked(Boolean.TRUE.equals(current));
+    sw.setSwitchMinWidth(dp(60));
+    sw.setMinHeight(dp(48));
+    sw.setMinWidth(dp(56));
+    GradientDrawable knob = fill(INK, 14);
+    knob.setSize(dp(24), dp(24));
+    sw.setThumbDrawable(new InsetDrawable(knob, dp(3)));
+    GradientDrawable track = fill(Boolean.TRUE.equals(current) ? GOLD : 0xff735971, 18);
+    track.setSize(dp(52), dp(30));
+    sw.setTrackDrawable(track);
+    sw.setThumbTintList(ColorStateList.valueOf(Boolean.TRUE.equals(current) ? BG : INK));
+    sw.setTrackTintList(ColorStateList.valueOf(Boolean.TRUE.equals(current) ? GOLD : 0xff735971));
+    sw.setOnCheckedChangeListener((v, on) -> power(k, on));
+    row.addView(sw);
+  }
+
+  void correction(LinearLayout l, String k) {
+    LinearLayout box = box(l, false);
+    hint(box, "Correct the estimate without sending a command.");
+    LinearLayout row = box(box, true);
+    action(row, "On", CHIP, () -> mark(k, true));
+    action(row, "Off", CHIP, () -> mark(k, false));
+    action(row, "Unknown", CHIP, () -> mark(k, null));
+    small(
+        box,
+        "Send light off only",
+        () -> {
+          correcting = false;
+          power(k, false);
+        });
+  }
+
+  void fanPanel(LinearLayout l, String k) {
+    LinearLayout row = box(l, true);
+    String mode = prefs.getString(k + "mode", "");
+    action(row, "Normal", mode.isEmpty() ? MINT : CHIP, () -> extra(k, 51, 0));
+    action(row, "Breeze", mode.equals("Breeze") ? MINT : CHIP, () -> extra(k, 51, 2));
+    action(row, "Sleep", mode.equals("Sleep") ? MINT : CHIP, () -> extra(k, 51, 1));
+    action(l, "Slow down every 15 min", CHIP, () -> ramp(k));
+    hint(l, "Wait for the blades to stop before changing direction.");
+    LinearLayout dir = box(l, true);
+    action(dir, "Forward", CHIP, () -> extra(k, 21, 0));
+    action(dir, "Reverse", CHIP, () -> extra(k, 21, 1));
+    small(
+        l,
+        "Toggle direction",
+        () -> confirm("Toggle direction?", "The fan may start.", "Toggle", () -> extra(k, 71, 0)));
+  }
+
+  void timerPanel(LinearLayout l, String k) {
+    for (int[] times : new int[][] {{15, 30, 60}, {120, 180, 240}}) {
+      LinearLayout row = box(l, true);
+      for (int m : times)
+        action(row, m < 60 ? m + " min" : m / 60 + " h", CHIP, () -> setTimer(k, m, false));
+    }
+    hint(l, "Phone timers require background sync.");
+    LinearLayout row = box(l, true);
+    action(row, "6 h", CHIP, () -> setTimer(k, 360, true));
+    action(row, "8 h", CHIP, () -> setTimer(k, 480, true));
+    action(
+        row,
+        "Custom",
+        CHIP,
+        () -> {
+          NumberPicker n = new NumberPicker(this);
+          n.setMinValue(15);
+          n.setMaxValue(480);
+          n.setValue(90);
+          new AlertDialog.Builder(this)
+              .setTitle("Minutes")
+              .setView(n)
+              .setPositiveButton("Start", (d, w) -> setTimer(k, n.getValue(), true))
+              .setNegativeButton("Cancel", null)
+              .show();
+        });
+    small(l, "Cancel timer", () -> setTimer(k, 0, false));
+  }
+
+  void scenePage(String k) {
+    pageTitle("Scenes", title(k));
+    LinearLayout card = panel();
+    if (sceneEdit != null) {
+      section(card, "Save " + sceneEdit.replaceFirst("^#", ""));
+      hint(
+          card,
+          prefs.getInt(k + "Brightness", 85)
+              + "% brightness · "
+              + prefs.getInt(k + "Warmth", 50)
+              + "% warmth");
+      section(card, "Fan speed");
+      action(card, "Leave unchanged", CHIP, () -> saveScene(k, sceneEdit, -1));
+      LinearLayout speeds = box(card, true);
+      for (int i = 0; i <= maxSpeed(k); i++) {
+        int f = i;
+        TextView t =
+            action(speeds, i == 0 ? "Off" : "" + i, CHIP, () -> saveScene(k, sceneEdit, f));
+        t.setMinWidth(0);
+      }
+      small(
+          card,
+          "Cancel",
+          () -> {
+            sceneEdit = null;
+            render();
+          });
+      status = hint(root, "");
       return;
     }
-    new AlertDialog.Builder(this)
-        .setTitle("Saved buttons")
-        .setItems(
-            list.toArray(new String[0]),
-            (d, i) -> {
-              String n = list.get(i), key = k + "btn/" + n;
-              menu(
-                  n,
-                  new String[] {"Send", "Delete"},
-                  () -> {
-                    String[] parts = prefs.getString(key, "").split("/");
-                    String source = parts[0];
-                    int b = Integer.parseInt(parts[1]);
-                    int c = b >>> 24, a = (b >>> 16) & 255, x = (b >>> 8) & 255, y = b & 255;
-                    if (source.startsWith("R:1-") && c != 33) {
-                      if (c == 49 || c == 50) {
-                        a = c == 50 ? 32 : 0;
-                        c = 49;
-                      } else if (c == 21 || c == 51 || c == 65 || c == 81) {
-                        a = x;
-                        if (c == 81) c = 65;
-                      }
+    section(card, "Light and fan presets");
+    List<String> looks = new ArrayList<>(prefs.getStringSet(k + "library", Collections.emptySet()));
+    Collections.sort(looks);
+    List<String> entries = new ArrayList<>(Arrays.asList("Relax", "Focus"));
+    if (prefs.contains(k + "Nightb")) entries.add("Night");
+    for (String n : looks) entries.add("#" + n);
+    for (String s : entries) {
+      LinearLayout row = box(card, true);
+      action(
+          row,
+          s.equals("Night") ? "Saved Night" : s.replaceFirst("^#", ""),
+          s.equals(prefs.getString(k + "scene", "")) ? GOLD : CHIP,
+          () -> applyScene(k, s));
+      small(row, "Edit", () -> editScene(s));
+      if (s.startsWith("#"))
+        small(
+            row,
+            "Delete",
+            () ->
+                confirm(
+                    "Delete scene?",
+                    s.substring(1),
+                    "Delete",
+                    () -> {
+                      looks.remove(s.substring(1));
+                      prefs
+                          .edit()
+                          .putStringSet(k + "library", new HashSet<>(looks))
+                          .remove(k + s + "b")
+                          .remove(k + s + "w")
+                          .remove(k + s + "f")
+                          .apply();
+                      render();
+                    }));
+    }
+    action(
+        card,
+        "Save current settings",
+        GOLD,
+        () -> {
+          EditText input = new EditText(this);
+          input.setSingleLine();
+          input.setHint("Scene name");
+          new AlertDialog.Builder(this)
+              .setTitle("New scene")
+              .setView(input)
+              .setPositiveButton(
+                  "Next",
+                  (d, w) -> {
+                    String n = input.getText().toString().trim();
+                    if (n.isEmpty()
+                        || looks.contains(n)
+                        || entries.contains(n)
+                        || n.equals("Night")) {
+                      note("Choose a new name");
+                      return;
                     }
-                    if (radio.ready(false)) radio.sendAs(source, k, c, a, x, y);
-                  },
+                    editScene("#" + n);
+                  })
+              .setNegativeButton("Cancel", null)
+              .show();
+        });
+    if (!group(k)) Routines.show(this, k);
+    else hint(root, "Select a single device in House to schedule routines.");
+    status = hint(root, "");
+  }
+
+  void editScene(String s) {
+    go(SCENES);
+    sceneEdit = s;
+    render();
+  }
+
+  void savedButtons(LinearLayout l, String k) {
+    List<String> list = new ArrayList<>(prefs.getStringSet(k + "buttons", Collections.emptySet()));
+    Collections.sort(list);
+    if (list.isEmpty()) return;
+    section(l, "Saved buttons");
+    for (String n : list) {
+      String key = k + "btn/" + n;
+      LinearLayout row = box(l, true);
+      action(row, n, CHIP, () -> sendButton(k, key));
+      small(
+          row,
+          "Delete",
+          () ->
+              confirm(
+                  "Delete button?",
+                  n,
+                  "Delete",
                   () -> {
                     list.remove(n);
                     prefs
@@ -1778,8 +2016,8 @@ public class MainActivity extends Activity {
                         .putStringSet(k + "buttons", new HashSet<>(list))
                         .remove(key)
                         .apply();
-                  });
-            })
-        .show();
+                    render();
+                  }));
+    }
   }
 }
