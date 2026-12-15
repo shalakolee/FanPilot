@@ -75,11 +75,29 @@ public class MainActivity extends Activity {
     return t;
   }
 
-  // Width is the current app window, including split-screen and cover-display changes.
+  // The configuration can still describe the cover display when the inner screen
+  // first appears. Use actual bounds as soon as Android has laid out the viewport.
+  int renderedWidth, renderedHeight;
+
   int windowWidth() {
+    if (scroll.getWidth() > 0) return scroll.getWidth();
     int w = getResources().getConfiguration().screenWidthDp;
     return w > 0 ? dp(w) : getResources().getDisplayMetrics().widthPixels;
   }
+
+  int windowHeight() {
+    int h = shell.getHeight() - shell.getPaddingTop() - shell.getPaddingBottom();
+    return h > 0 ? h : dp(getResources().getConfiguration().screenHeightDp);
+  }
+
+  final Runnable resizeLayout =
+      () -> {
+        if (!isStarted || this.scroll.getWidth() == 0 || this.scroll.getHeight() == 0) return;
+        if (windowWidth() == renderedWidth
+            && (this.page != REMOTE || windowHeight() == renderedHeight)) return;
+        // Keep the existing tab, room and expanded panels. Navigation resets them.
+        render();
+      };
 
   boolean wide;
   LinearLayout panelParent;
@@ -149,6 +167,12 @@ public class MainActivity extends Activity {
     root = box(null, false);
     root.setPadding(dp(14), dp(12), dp(14), dp(30));
     scroll.addView(root);
+    scroll.addOnLayoutChangeListener(
+        (v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+          // Rebuild outside the layout pass and combine consecutive resize events.
+          v.removeCallbacks(resizeLayout);
+          v.post(resizeLayout);
+        });
     setContentView(shell);
     render();
     root.postDelayed(() -> updater.check(false), 1200);
@@ -169,6 +193,7 @@ public class MainActivity extends Activity {
   public void onStop() {
     visibleCode = null;
     isStarted = false;
+    scroll.removeCallbacks(resizeLayout);
     if (feedback != null) feedback.cancel();
     if (HomeState.listener == refreshHome) HomeState.listener = null;
     SyncService.learning = null;
@@ -300,7 +325,8 @@ public class MainActivity extends Activity {
       house = false;
     }
     if (house) page = HOUSE;
-    int width = windowWidth();
+    int width = renderedWidth = windowWidth();
+    int height = renderedHeight = windowHeight();
     wide = width >= dp(640);
     boolean split = width >= dp(600) && page == REMOTE && feedback == null;
     boolean paired =
@@ -337,7 +363,6 @@ public class MainActivity extends Activity {
       dashboard();
       return;
     }
-    int height = dp(getResources().getConfiguration().screenHeightDp);
     int paneWidth = (width - 2 * gutter) / (split ? 2 : 1);
     boolean compact = height < dp(735);
     int h =

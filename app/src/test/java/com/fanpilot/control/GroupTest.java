@@ -907,6 +907,46 @@ public class GroupTest {
     assertNotNull(find(a.root, "Choose photo"));
   }
 
+  static void resizeWindow(MainActivity a, int width, int height) {
+    android.view.View shell = a.shell;
+    android.view.ViewGroup.LayoutParams params = shell.getLayoutParams();
+    params.width = a.dp(width);
+    params.height = a.dp(height);
+    shell.setLayoutParams(params);
+    shell.measure(
+        android.view.View.MeasureSpec.makeMeasureSpec(
+            params.width, android.view.View.MeasureSpec.EXACTLY),
+        android.view.View.MeasureSpec.makeMeasureSpec(
+            params.height, android.view.View.MeasureSpec.EXACTLY));
+    shell.layout(0, 0, params.width, params.height);
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+  }
+
+  @Test
+  @Config(qualifiers = "w350dp-h800dp-xhdpi")
+  public void liveFoldWithoutChangingRooms() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    a.saveFixture("a", "Bedroom");
+    a.saveFixture("b", "Office");
+    resizeWindow(a, 350, 800);
+    assertEquals(android.widget.LinearLayout.VERTICAL, a.root.getOrientation());
+    find(a.root, "Off timer").performClick();
+    resizeWindow(a, 768, 880);
+    assertEquals(android.widget.LinearLayout.HORIZONTAL, a.root.getOrientation());
+    assertNotNull(find(a.root.getChildAt(1), "Cancel timer"));
+    assertEquals("b", a.selected);
+    resizeWindow(a, 350, 800);
+    assertEquals(android.widget.LinearLayout.VERTICAL, a.root.getOrientation());
+    assertNotNull(find(a.root, "Cancel timer"));
+    assertEquals("b", a.selected);
+    a.go(MainActivity.HOUSE);
+    resizeWindow(a, 768, 880);
+    assertTrue(a.wide);
+    assertEquals(MainActivity.HOUSE, a.page);
+    resizeWindow(a, 350, 800);
+    assertFalse(a.wide);
+  }
+
   @Test
   @Config(qualifiers = "w768dp-h880dp-xhdpi")
   public void unfoldedRemoteAndDashboard() {
