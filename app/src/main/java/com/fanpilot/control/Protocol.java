@@ -128,6 +128,7 @@ final class Protocol {
 
   static byte[] packet(String key, int tx, int seed, int cmd, int a, int x, int y)
       throws Exception {
+    if (Remote.learned(key)) return Remote.packet(key, tx, seed, cmd, a, x, y);
     String[] fields = key.split("-");
     int v = Integer.parseInt(fields[0]),
         id = Integer.parseUnsignedInt(fields[1], 16),

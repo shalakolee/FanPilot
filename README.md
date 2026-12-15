@@ -14,6 +14,15 @@ If you have build 1, install the latest build over it once and configure updates
 * Choose a local room photo from the gear menu. The default image is illustrative.
 * A group uses six speed steps. A three-speed fan maps steps 1–2, 3–4 and 5–6 to low, medium and high. Each receiver gets its own broadcast. Keep the app open and nearby until the queue finishes. Large groups take longer. Group settings show your last selection for that group. Individual actions or external remotes can change the actual state.
 
+## Learn from a handheld remote
+
+1. Tap **Learn from remote** on the first screen or open **Settings → Add fixture → Learn from remote**. Allow Nearby devices.
+2. Leave your fixture powered on. Hold its working Bluetooth remote near your phone and press brightness up, release, then press brightness down within 30 seconds. Two different light buttons can also work. Repeated copies of one button are ignored.
+3. Once FanPilot offers a test, turn the light off with the remote. Tap **Test light**. If your light responds, tap **It worked**, name it and save. If several compatible formats were detected, you can try the next one.
+4. Repeat for each independent remote or channel. Fixtures sharing a remote address may respond together.
+
+This uses the existing Bluetooth controller identity. FanPilot listens only during setup, stores the profile locally and never sends a pairing command through a learned remote profile. Only use your own remotes. Some remotes toggle power, and some fixtures may accept only a subset of commands. Infrared, non-Bluetooth radio, and unsupported Bluetooth protocols require another setup method. Support was tested with reference packets, and physical compatibility depends on your hardware.
+
 ## Bring over fixtures
 
 * **Two phones** — Open FanPilot on the new phone, choose Discover from another phone, and press Light on for each fixture in FanLamp Pro on your original phone within 30 seconds. Tap Finish and select your signals in discovery order. FanPilot reads the protocol from the broadcasts and groups matching formats. Test each imported profile and use Edit fixture to rename it. A phone generally cannot hear its own Bluetooth advertisements.
@@ -32,7 +41,7 @@ Use Java 17, Gradle 8.11.1 and Android SDK 35. Run `gradle :app:assembleDebug` f
 
 ```sh
 mkdir -p build/test
-javac -d build/test app/src/main/java/com/fanpilot/control/{Protocol,Importer}.java tests/Check.java
+javac -d build/test app/src/main/java/com/fanpilot/control/{Protocol,Remote,Importer}.java tests/Check.java
 java -cp build/test com.fanpilot.control.Check
 ```
 

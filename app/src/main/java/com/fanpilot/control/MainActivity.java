@@ -232,11 +232,11 @@ public class MainActivity extends Activity {
       label(l, "Add your first fixture", 24, INK);
       label(
           l,
-          "Have another phone with FanLamp Pro? Discover its commands here. With one phone, import"
-              + " a log or pair automatically.",
+          "Have a Bluetooth remote? Teach FanPilot with two button presses. No power cycle needed.",
           16,
           MUTED);
-      action(l, "Pair automatically", GOLD, this::add);
+      action(l, "Learn from remote", GOLD, this::learnRemote);
+      action(l, "Pair automatically", CHIP, this::add);
       action(l, "Discover from another phone", CHIP, this::learn);
       action(l, "Import from this phone", CHIP, this::importLog);
       status = label(l, "Profiles and room photos stay on this phone.", 14, MUTED);
@@ -391,8 +391,12 @@ public class MainActivity extends Activity {
             menu(
                 "Add fixture",
                 new String[] {
-                  "Import from this phone", "Discover from another phone", "Pair automatically"
+                  "Learn from remote",
+                  "Import from this phone",
+                  "Discover from another phone",
+                  "Pair automatically"
                 },
+                this::learnRemote,
                 this::importLog,
                 this::learn,
                 this::add),
@@ -774,6 +778,57 @@ public class MainActivity extends Activity {
     } else if (radio.ready(scan)) action.run();
   }
 
+  void learnRemote() {
+    withBluetooth(true, () -> radio.listen(true));
+  }
+
+  void remoteTest(List<String> candidates, int index) {
+    String k = candidates.get(index);
+    if (names.contains(k)) {
+      selected = k;
+      render();
+      note("Already saved as " + title(k));
+      return;
+    }
+    String suffix =
+        candidates.size() > 1 ? " (" + (index + 1) + " of " + candidates.size() + ")" : "";
+    AlertDialog dialog =
+        new AlertDialog.Builder(this)
+            .setTitle("Test remote" + suffix)
+            .setMessage(
+                "With the light off, tap Test light. Only save if your fixture responds. Some"
+                    + " remotes toggle the light.")
+            .setPositiveButton("It worked", null)
+            .setNegativeButton("Test light", null)
+            .setNeutralButton(
+                index + 1 < candidates.size() ? "Try next" : "Cancel",
+                (d, w) -> {
+                  if (index + 1 < candidates.size()) remoteTest(candidates, index + 1);
+                })
+            .show();
+    dialog.getButton(-1).setEnabled(false);
+    dialog
+        .getButton(-2)
+        .setOnClickListener(
+            v ->
+                withBluetooth(
+                    false,
+                    () -> {
+                      if (!dialog.isShowing()) return;
+                      radio.send(k, 16, 0, 0, 0);
+                      dialog.getButton(-1).setEnabled(true);
+                      dialog.setMessage(
+                          "Did your light respond? If so, tap It worked to name the fixture.");
+                    }));
+    dialog
+        .getButton(-1)
+        .setOnClickListener(
+            v -> {
+              dialog.dismiss();
+              name(k, false);
+            });
+  }
+
   void learn() {
     withBluetooth(true, radio::listen);
   }
@@ -967,18 +1022,29 @@ public class MainActivity extends Activity {
 
   void edit(String k) {
     int max = maxSpeed(k);
+    boolean remote = Remote.learned(k);
     menu(
         title(k)
-            + ((k.startsWith("A-") || k.startsWith("M:")) ? "  ·  Auto" : "  ·  V" + k.charAt(0)),
+            + (remote
+                ? "  ·  Remote"
+                : (k.startsWith("A-") || k.startsWith("M:"))
+                    ? "  ·  Auto"
+                    : "  ·  V" + k.charAt(0)),
         new String[] {
-          "Rename", "Use " + (9 - max) + " speeds", "Pair this fixture", "Remove from phone"
+          "Rename",
+          "Use " + (9 - max) + " speeds",
+          remote ? "Learn another remote" : "Pair this fixture",
+          "Remove from phone"
         },
         () -> name(k, false),
         () -> {
           prefs.edit().putInt(k + "max", 9 - max).apply();
           render();
         },
-        () -> pair(k),
+        () -> {
+          if (remote) learnRemote();
+          else pair(k);
+        },
         () ->
             confirm(
                 "Remove fixture?",

@@ -86,4 +86,71 @@ public class GroupTest {
     assertEquals(1, BrightnessDial.percent(-0.8f, 1));
     assertEquals(100, BrightnessDial.percent(0.8f, 1));
   }
+
+  static byte[] bytes(String hex) {
+    byte[] data = new byte[hex.length() / 2];
+    for (int i = 0; i < data.length; i++)
+      data[i] = (byte) Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
+    return data;
+  }
+
+  @Test
+  public void handsetLearning() throws Exception {
+    // Published handset samples from NicoIIT/ha-ble-adv, tests/codecs/test_fanlamp.py.
+    String[][] pairs = {
+      {
+        "R:3-02227574-00-100056",
+        "0201021B16F00810006491725233F142825BF446D95051C39BCF6443B7A9A6",
+        "0201021B16F008100051CC024C52E6A188425881107844C4B1F2A0B569EDB5"
+      },
+      {
+        "R:1-00014057-00-000056",
+        "1EFF5655188752B65F2B5E00FC31515C509A08240AABD4E735AC43D3F46057",
+        "1EFF5655188752B65F2B5E00FC31515C509A08240A0BE8C715F06365AF6057"
+      },
+      {
+        "R:1-00008023-00-FFF000",
+        "0201191BFFF0FFB65F2B5E00FC3151D07E990824CB3BFC31A3F455E8CFA752",
+        "0201191BFFF0FFB65F2B5E00FC3151507E990824CB3BFC31A3F455E8CF79D4"
+      },
+      {
+        "R:1-00008089-00-FFF001",
+        "0201001BFFF0FFB65F2B5E00FC3151782B990824CA7BFC71A3F45568CFA919",
+        "0201001BFFF0FFB65F2B5E00FC3151B82B990824CA7BFC71A3F45568CFA919"
+      }
+    };
+    for (String[] pair : pairs) {
+      Remote r = new Remote();
+      byte[] first = bytes(pair[1]);
+      r.accept(first);
+      r.accept(first);
+      assertTrue(r.confirmed.isEmpty());
+      r.accept(bytes(pair[2]));
+      assertEquals(Collections.singleton(pair[0]), r.confirmed);
+      Remote repeat = new Remote();
+      for (int cmd : new int[] {16, 17}) {
+        byte[] packet = Protocol.packet(pair[0], cmd, 888, cmd, 0, 0, 0);
+        android.bluetooth.le.AdvertiseData ad = Radio.advertisement(packet);
+        if (pair[0].startsWith("R:3")) assertEquals(1, ad.getServiceData().size());
+        else assertEquals(1, ad.getManufacturerSpecificData().size());
+        byte[] frame = Arrays.copyOf(first, first.length);
+        System.arraycopy(packet, 0, frame, frame.length - packet.length, packet.length);
+        repeat.accept(frame);
+      }
+      assertEquals(r.confirmed, repeat.confirmed);
+      assertThrows(
+          IllegalArgumentException.class, () -> Protocol.packet(pair[0], 1, 1, 40, 0, 0, 0));
+    }
+    byte[] raw = bytes(pairs[0][1]);
+    assertArrayEquals(
+        Arrays.copyOfRange(raw, 5, 31), Protocol.packet(pairs[0][0], 10, 0xb743, 33, 20, 0, 0));
+    byte[] legacy = bytes(pairs[2][1]);
+    assertArrayEquals(
+        Arrays.copyOfRange(legacy, 5, 31), Protocol.packet(pairs[2][0], 5, 55, 16, 0, 0, 0));
+    Remote mixed = new Remote();
+    mixed.accept(raw);
+    mixed.accept(bytes(pairs[2][2]));
+    mixed.accept(new byte[] {27, 22, 1});
+    assertTrue(mixed.confirmed.isEmpty());
+  }
 }

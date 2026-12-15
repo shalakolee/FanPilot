@@ -41,7 +41,7 @@ final class Importer {
       for (int i = 0; i <= end - 26; i++) {
         if ((data[i] == -16 && data[i + 1] == 8) || (data[i] == 119 && data[i + 1] == -8)) {
           String k = Protocol.decode(Arrays.copyOfRange(data, i, i + 26));
-          if (k != null) found.add(k);
+          if (k != null && !k.endsWith("-100056") && !k.endsWith("-100055")) found.add(k);
           if (found.size() >= 128) return;
         }
       }

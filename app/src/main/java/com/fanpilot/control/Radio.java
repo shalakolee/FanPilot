@@ -87,15 +87,30 @@ class Radio {
     }
   }
 
+  // Preserve the handset's advertising data type as well as the packet contents.
+  static AdvertiseData advertisement(byte[] b) {
+    AdvertiseData.Builder data = new AdvertiseData.Builder();
+    if (b.length == 29 || (b[0] == -16 && b[1] == -1)) {
+      data.addManufacturerData(
+          (b[0] & 255) | ((b[1] & 255) << 8), Arrays.copyOfRange(b, 2, b.length));
+    } else if (b[0] == -16 && b[1] == 8 && b[2] == 16 && b[3] == 0) {
+      data.addServiceData(
+          ParcelUuid.fromString("000008f0-0000-1000-8000-00805f9b34fb"),
+          Arrays.copyOfRange(b, 2, b.length));
+    } else {
+      for (int i = 0; i < 26; i += 2)
+        data.addServiceUuid(
+            ParcelUuid.fromString(
+                String.format(
+                    Locale.ROOT, "0000%02x%02x-0000-1000-8000-00805f9b34fb", b[i + 1], b[i])));
+    }
+    return data.build();
+  }
+
   void next() {
     if (current != null || queue.isEmpty()) return;
     byte[] b = queue.remove();
-    AdvertiseData.Builder data = new AdvertiseData.Builder();
-    for (int i = 0; i < 26; i += 2)
-      data.addServiceUuid(
-          ParcelUuid.fromString(
-              String.format(
-                  Locale.ROOT, "0000%02x%02x-0000-1000-8000-00805f9b34fb", b[i + 1], b[i])));
+    AdvertiseData data = advertisement(b);
     AdvertiseSettings s =
         new AdvertiseSettings.Builder()
             .setAdvertiseMode(2)
@@ -132,7 +147,7 @@ class Radio {
         },
         2500);
     try {
-      advertiser.startAdvertising(s, data.build(), current);
+      advertiser.startAdvertising(s, data, current);
     } catch (Exception e) {
       app.note("Check Bluetooth permissions");
       finish(pending);
@@ -159,16 +174,26 @@ class Radio {
   final Set<String> detected = new LinkedHashSet<>();
 
   void listen() {
+    listen(false);
+  }
+
+  void listen(boolean handset) {
     if (!ready(true)) return;
     stopScan();
     detected.clear();
+    Remote remote = new Remote();
     discovery =
         new android.app.AlertDialog.Builder(app)
-            .setTitle("Discover fixtures")
+            .setTitle(handset ? "Learn from remote" : "Discover fixtures")
             .setMessage(
-                "On another phone, use FanLamp Pro to turn on each light. FanPilot will identify"
-                    + " the commands automatically for 30 seconds. Idle lamps don’t broadcast.")
-            .setPositiveButton("Finish", (d, w) -> finishScan())
+                handset
+                    ? "Hold the remote near your phone. Press brightness up, release, then press"
+                          + " brightness down. You can also use two different light buttons."
+                          + " Listening for 30 seconds…"
+                    : "On another phone, use FanLamp Pro to turn on each light. FanPilot will"
+                          + " identify the commands automatically for 30 seconds. Idle lamps don’t"
+                          + " broadcast.")
+            .setPositiveButton(handset ? null : "Finish", (d, w) -> finishScan())
             .setNegativeButton("Cancel", (d, w) -> stopScan())
             .setOnCancelListener(d -> stopScan())
             .show();
@@ -177,6 +202,24 @@ class Radio {
           public void onScanResult(int type, ScanResult result) {
             if (this != scan || result.getScanRecord() == null) return;
             try {
+              if (handset) {
+                boolean waiting = remote.confirmed.isEmpty();
+                remote.accept(result.getScanRecord().getBytes());
+                if (waiting && !remote.confirmed.isEmpty()) {
+                  discovery.setMessage("Two buttons detected. Checking for other formats…");
+                  h.postDelayed(
+                      () -> {
+                        if (scan == this) {
+                          stopScan();
+                          app.remoteTest(new ArrayList<>(remote.confirmed), 0);
+                        }
+                      },
+                      1100);
+                } else if (waiting && !remote.first.isEmpty())
+                  discovery.setMessage(
+                      "First button detected. Press a different button on the same remote.");
+                return;
+              }
               if (collect(result.getScanRecord().getBytes())) {
                 discovery.setMessage(
                     "Found "
@@ -205,7 +248,20 @@ class Radio {
     }
     h.postDelayed(
         () -> {
-          if (scan == pending) finishScan();
+          if (scan != pending) return;
+          if (!handset) {
+            finishScan();
+            return;
+          }
+          stopScan();
+          if (!remote.confirmed.isEmpty()) app.remoteTest(new ArrayList<>(remote.confirmed), 0);
+          else
+            app.confirm(
+                remote.first.isEmpty() ? "No compatible remote heard" : "Only one button detected",
+                "Try two different buttons close to the phone. Infrared and non-Bluetooth remotes"
+                    + " cannot be heard. You can still use automatic fixture pairing.",
+                "Listen again",
+                app::learnRemote);
         },
         30000);
   }
