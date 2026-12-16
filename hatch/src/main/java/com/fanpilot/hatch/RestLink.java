@@ -43,6 +43,7 @@ final class RestLink {
         + " · "
         + (visible ? "foreground" : "background")
         + "\n"
+        + (second == null ? "" : versionReport(false) + "\n")
         + presetCounts();
   }
 
@@ -95,7 +96,7 @@ final class RestLink {
   int directReads, unparsedReads;
 
   String presetReport() {
-    return "Rest Remote 0.22 · Preset check\n" + presetCounts();
+    return "Rest Remote 0.23 · Preset check\n" + presetCounts();
   }
 
   String presetCounts() {
@@ -150,26 +151,59 @@ final class RestLink {
   }
 
   BluetoothGattCharacteristic reading;
-  String firmware, hardware;
+  static final UUID[] revisionIds = {Rest2.FIRMWARE, Rest2.HARDWARE, Rest2.SOFTWARE};
+  static final String[] revisionNames = {"Firmware", "Hardware", "Software"};
+  final String[] revisions = new String[3];
+  final String[] availability = new String[3];
+  int nextRevision;
 
-  void prepare(BluetoothGatt g, boolean afterFirmware) {
+  String versionReport(boolean local) {
+    StringBuilder out = new StringBuilder("Rest 2nd Gen · Bluetooth device information");
+    for (int i = 0; i < revisionIds.length; i++) {
+      String v = revisions[i];
+      String status = availability[i];
+      if (v != null) status = local ? v : "Available on phone";
+      if (status == null) status = skipVersions ? "Skipped after timeout" : "Not checked";
+      out.append("\n").append(revisionNames[i]).append(" · ").append(status);
+    }
+    return out.toString();
+  }
+
+  void prepare(BluetoothGatt g) {
     BluetoothGattService info = g.getService(Rest2.DIS);
-    if (info != null && !skipVersions) {
-      UUID[] ids = {Rest2.FIRMWARE, Rest2.HARDWARE};
-      for (int i = afterFirmware ? 1 : 0; i < ids.length; i++) {
-        BluetoothGattCharacteristic c = info.getCharacteristic(ids[i]);
-        if (c == null || (c.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) == 0)
-          continue;
-        try {
-          if (g.readCharacteristic(c)) {
-            reading = c;
-            return;
-          }
-        } catch (RuntimeException ignored) {
-        }
+    while (nextRevision < revisionIds.length && !skipVersions) {
+      int i = nextRevision++;
+      BluetoothGattCharacteristic c = info == null ? null : info.getCharacteristic(revisionIds[i]);
+      if (c == null) {
+        availability[i] = "Not exposed";
+        continue;
       }
+      if ((c.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) == 0) {
+        availability[i] = "Not readable";
+        continue;
+      }
+      try {
+        if (g.readCharacteristic(c)) {
+          reading = c;
+          availability[i] = "Reading";
+          return;
+        }
+      } catch (RuntimeException ignored) {
+      }
+      availability[i] = "Read unavailable";
     }
     subscribe(g);
+  }
+
+  void acceptRevision(UUID id, byte[] bytes, int status) {
+    int i = Arrays.asList(revisionIds).indexOf(id);
+    if (i < 0) return;
+    revisions[i] = status == 0 ? revision(bytes) : null;
+    availability[i] =
+        status != 0
+            ? "Read failed (" + status + ")"
+            : revisions[i] == null ? "Unrecognized format" : "Available";
+    log.add(revisionNames[i] + " revision · " + availability[i]);
   }
 
   static String revision(byte[] data) {
@@ -215,7 +249,10 @@ final class RestLink {
     h.removeCallbacks(noReply);
     h.removeCallbacks(timeout);
     if ("OK".equalsIgnoreCase(result)) {
-      if (pendingPreset != null) state = pendingPreset.state();
+      if ("nightlight".equals(pending)) {
+        // A result alone cannot update the independent playback estimate.
+        log.add(command + "Nightlight test acknowledged · verify on device");
+      } else if (pendingPreset != null) state = pendingPreset.state();
       else if ("routine".equals(pending)) {
         state.on = true;
         adjust = true;
@@ -504,7 +541,9 @@ final class RestLink {
     second = null;
     adjust = false;
     reading = null;
-    firmware = hardware = null;
+    nextRevision = 0;
+    Arrays.fill(revisions, null);
+    Arrays.fill(availability, null);
     uart = null;
     textStream = new RestText();
     directReads = unparsedReads = 0;
@@ -944,14 +983,8 @@ final class RestLink {
                 }
                 if (c == reading) {
                   reading = null;
-                  String rev = status == 0 ? revision(v) : null;
-                  if (c.getUuid().equals(Rest2.FIRMWARE)) {
-                    firmware = rev;
-                    prepare(g, true);
-                  } else {
-                    hardware = rev;
-                    subscribe(g);
-                  }
+                  acceptRevision(c.getUuid(), v, status);
+                  prepare(g);
                   return;
                 }
                 if (c.getUuid().equals(Rest2.MODEL) && second == null) {
@@ -966,7 +999,7 @@ final class RestLink {
                   if (target != null)
                     reports.loadPins(
                         app.getSharedPreferences("routinePins", 0), target.getAddress());
-                  prepare(g, false);
+                  prepare(g);
                   return;
                 }
                 if (feedback != c) return;

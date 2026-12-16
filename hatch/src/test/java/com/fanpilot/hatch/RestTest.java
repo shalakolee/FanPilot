@@ -1467,4 +1467,53 @@ public class RestTest {
     assertFalse(l.logReport().contains("playing=remote"));
     l.close();
   }
+
+  @Test
+  public void softwareVersionIsLocalAndClearedOnDisconnect() {
+    RestLink l = Robolectric.buildActivity(HatchActivity.class).setup().get().rest;
+    l.second = new Rest2();
+    assertEquals("00002a28-0000-1000-8000-00805f9b34fb", Rest2.SOFTWARE.toString());
+    l.acceptRevision(Rest2.FIRMWARE, "FW-3.45".getBytes(), 0);
+    l.acceptRevision(Rest2.SOFTWARE, "SW-9.8.7".getBytes(), 0);
+    l.acceptRevision(Rest2.HARDWARE, "HW-5".getBytes(), 5);
+    assertTrue(l.versionReport(true).contains("Software · SW-9.8.7"));
+    assertTrue(l.versionReport(true).contains("Firmware · FW-3.45"));
+    assertTrue(l.versionReport(true).contains("Hardware · Read failed (5)"));
+    assertFalse(l.logReport().contains("SW-9.8.7"));
+    assertFalse(l.logReport().contains("FW-3.45"));
+    assertTrue(l.logReport().contains("Software · Available on phone"));
+    l.acceptRevision(Rest2.SOFTWARE, "bad\nvalue".getBytes(), 0);
+    assertTrue(l.versionReport(true).contains("Unrecognized format"));
+    l.close();
+    assertFalse(l.versionReport(true).contains("FW-3.45"));
+    assertEquals(0, l.nextRevision);
+  }
+
+  @Test
+  public void independentNightlightTestDoesNotChangePlayback() throws Exception {
+    RestLink l = Robolectric.buildActivity(HatchActivity.class).setup().get().rest;
+    l.second = new Rest2();
+    l.state = new RestPreset("Test", 0x774422, 74, 7, 26).state();
+    l.adjust = true;
+    for (int n : new int[] {1, 0}) {
+      JSONObject req = Rest2.change(l.state, "nightlight", n, true);
+      Rest2 decoder = new Rest2();
+      JSONObject decoded = null;
+      for (byte[] packet : Rest2.packets(req)) decoded = decoder.receive(packet);
+      JSONObject body = decoded.getJSONObject("state");
+      assertFalse(body.has("current"));
+      assertEquals(n == 1, body.getBoolean("nightlightOn"));
+      if (n == 1) {
+        assertEquals(12336, body.getInt("nightlightIntensity"));
+        assertEquals(5, body.getJSONObject("nightlightColor").length());
+        assertTrue(RestLog.summary(req).contains("nightlightColor.g=34952"));
+      } else assertEquals(1, body.length());
+      l.pending = "nightlight";
+      l.pendingValue = n;
+      l.complete("OK");
+      assertEquals(74, l.state.level);
+      assertEquals(7, l.state.track);
+      assertTrue(l.adjust);
+    }
+  }
 }

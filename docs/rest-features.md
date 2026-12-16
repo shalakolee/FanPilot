@@ -1,4 +1,4 @@
-# Rest Remote 0.22 feature checklist
+# Rest Remote 0.23 feature checklist
 
 Hatch Rest 2nd Gen (HBREST2) · FanPilot Lab · Android 12 or later
 
@@ -9,6 +9,7 @@ The plugin connects over Bluetooth without a Hatch account. This checklist descr
 | Area | Controls | What to verify on the Rest |
 | --- | --- | --- |
 | [Bluetooth log](plugins.md#share-a-bluetooth-log) | Copy, view, clear or pause recording of the last 100 events | Compare control requests, write status, replies and reconnects with what you see and hear. |
+| [Device software and nightlight test](plugins.md#inspect-device-software-and-try-the-independent-nightlight) | Firmware, hardware and software revision availability, experimental amber and off controls | Check whether the light stays amber for 15 seconds and whether audio continues. |
 | Light | RGB wheel, brightness, soft light and All off | Check that the selected color stays on beyond ten seconds. Brightness is independent of hue and saturation. |
 | Sound | 19 track choices, volume, Silence, track links and device-only playback | Check which tracks start, whether volume changes and whether Silence leaves the light on. |
 | Personal presets | Save, edit, play or remove up to 12 mixes on this phone | A mix sends both channels together. Saving alone never starts playback. |
@@ -28,6 +29,7 @@ The plugin connects over Bluetooth without a Hatch account. This checklist descr
 | Native presets | Read names and complete steps, edit the physical touch ring, reorder favorites or write them back to the Rest |
 | Audio | Confirm which sounds are installed, pause, resume, seek, skip, fade and crossfade |
 | Routines | Native schedules, multi-step bedtime and wake sequences, time-to-rise rules and FanPilot group automation |
+| [Device software and nightlight test](plugins.md#inspect-device-software-and-try-the-independent-nightlight) | Firmware, hardware and software revision availability, experimental amber and off controls | Check whether the light stays amber for 15 seconds and whether audio continues. |
 | Light | Timed fades, animated color transitions and direct white-channel control |
 | Device | Child lock, clock settings, firmware management and Wi-Fi setup |
 | Sharing | Synchronize plugin presets across phones or control the Rest away from Bluetooth range |

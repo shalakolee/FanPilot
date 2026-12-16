@@ -19,7 +19,7 @@ Follow the command number from **Action** to **TX queued** for the outgoing sett
 
 ### Can Rest Remote control an HBREST2 directly over home Wi-Fi?
 
-No account-free local Wi-Fi control path was identified in Hatch Sleep 6.49.1 (Android build 10141). Rest Remote 0.22 uses Bluetooth for commands. The Rest itself may still use Wi-Fi for audio downloads. In addition to Bluetooth scan and connect permissions, the plugin declares a connected-device foreground service and notification permission. It has no internet permission.
+No account-free local Wi-Fi control path was identified in Hatch Sleep 6.49.1 (Android build 10141). Rest Remote 0.23 uses Bluetooth for commands. The Rest itself may still use Wi-Fi for audio downloads. In addition to Bluetooth scan and connect permissions, the plugin declares a connected-device foreground service and notification permission. It has no internet permission.
 
 Rea and DEX inspection found the following paths.
 
@@ -32,7 +32,17 @@ Rea and DEX inspection found the following paths.
 
 This was a static review of the Android app. No physical Rest or home network was available for verification. The review cannot rule out an undocumented interface on a specific firmware version. Adding a Wi-Fi transport requires evidence of a local command protocol and a way to verify the selected device. If a future transport loses its connection after a write, avoid automatically replaying the command over Bluetooth when delivery is uncertain.
 
-### Check for saved routines (Rest Remote 0.22)
+### Inspect device software and try the independent nightlight
+
+After connecting to a Rest 2nd Gen, open **Bluetooth feedback → Device software**. The plugin checks the standard Bluetooth Device Information service (180A) for firmware (2A26), hardware (2A27) and software (2A28) revision strings. Missing fields and failed reads are labeled separately. Only availability is included in **Copy log**. Revision strings identify builds when provided. This service does not deliver executable code, source code or the current light settings.
+
+Under **Nightlight test**, tap **Test amber** once, wait 15 seconds without using other controls and then tap **Test off**. These experimental requests leave out playback, timers and sound. They end the plugin’s light-only mode. If the light stays on after Test off, use the normal device controls. Record what changed physically alongside the copied log.
+
+Rea inspection of Hatch Sleep 6.49.1 linked the shared nightlight color sender to method `com.hatchbaby.lib.connectivity.iot.device.h.o`. It sets `nightlightIntensity` and `nightlightColor` separately from `current.color`. The shared serializer includes a boolean `nightlightOn`. The plugin combines these fields for a manual test over its existing Bluetooth transport. That combination, the custom color ID and HBREST2 support are unverified. The ordinary playback controls are unchanged.
+
+The app's Bluetooth connection and reconnection listeners both reference `SHADOW_GOT_DELTA`. The observed event has no RGB, intensity or command identifier. It cannot establish whether a particular write took effect, whether the cloud overrode it, or why the light went out.
+
+### Check for saved routines (Rest Remote 0.23)
 
 Connect and leave the touch ring alone. The plugin listens for lists in Bluetooth reports and attempts one read if the Rest advertises read support on its JSON channel. **Read preset list** repeats that check when available. No command starts or changes playback during discovery.
 

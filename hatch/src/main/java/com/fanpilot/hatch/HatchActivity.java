@@ -208,7 +208,7 @@ public final class HatchActivity extends Activity {
     int gutter = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 900) / 2));
     root.setPadding(gutter, dp(12), gutter, dp(32));
     label(root, "Rest Remote", 30, INK);
-    hint(root, "v0.22  ·  Hatch Rest  ·  Local Bluetooth");
+    hint(root, "v0.23  ·  Hatch Rest  ·  Local Bluetooth");
     if (draft == null) logControls();
     if (draft != null) editor();
     else restPage();
@@ -943,8 +943,18 @@ public final class HatchActivity extends Activity {
     if (!activeTrial) checks(tools, s);
     if (gen2) {
       section(tools, "Bluetooth feedback");
-      if (rest.firmware != null) hint(tools, "Firmware · " + rest.firmware);
-      if (rest.hardware != null) hint(tools, "Hardware · " + rest.hardware);
+      section(tools, "Device software");
+      hint(tools, rest.versionReport(true));
+      hint(tools, "Version values stay on this phone. Copy log includes only availability.");
+      section(tools, "Nightlight test");
+      hint(
+          tools,
+          "Experimental · Requests amber at 19% using separate nightlight settings. No sound"
+              + " command. Check the light, then tap Test off.");
+      LinearLayout testRow = box(tools, true);
+      action(testRow, "Test amber", GOLD, () -> rest.write("nightlight", 1));
+      action(testRow, "Test off", CHIP, () -> rest.write("nightlight", 0));
+      if (rest.busy) disable(testRow);
       section(tools, "Preset check");
       hint(tools, rest.presetCounts());
       hint(tools, "Counts reset on disconnect. Copy includes counts only.");

@@ -39,7 +39,7 @@ final class RestLog {
   String report() {
     StringBuilder out =
         new StringBuilder(
-            "Rest Remote 0.22 · Android API "
+            "Rest Remote 0.23 · Android API "
                 + android.os.Build.VERSION.SDK_INT
                 + " · Time before copy");
     long now = System.currentTimeMillis();
@@ -75,6 +75,8 @@ final class RestLog {
         return String.format(Locale.ROOT, "Color #%06X", n & 0xffffff);
       case "power":
         return n == 0 ? "Power off" : "Power on";
+      case "nightlight":
+        return n == 1 ? "Test amber nightlight" : "Test nightlight off";
       case "solo":
         return "Start selected light without sound";
       case "preset":
@@ -112,6 +114,11 @@ final class RestLog {
     }
     if (obj.has("wifiStatus")) fields.add("Wi-Fi status omitted");
     if (reported != null) fields.add("reported");
+    if (body != null) {
+      values(fields, body, "", "nightlightOn", "nightlightIntensity");
+      JSONObject night = body.optJSONObject("nightlightColor");
+      if (night != null) values(fields, night, "nightlightColor.", "id", "r", "g", "b", "w");
+    }
     if (body != null)
       for (String k : new String[] {"button0", "srIds", "routines"}) {
         JSONArray ids = body.optJSONArray(k);
