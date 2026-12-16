@@ -9,6 +9,24 @@ Install FanPilot Lab on Android 12 or later. Its package and settings are separa
 3. On HBREST2, try **Soft light** first. Check that it stays lit for at least two minutes. Rest Remote 0.2 requests indefinite light duration independently of sound. It sends no periodic commands. Start at low volume before choosing a sound. Sound selection uses tracks stored on the device.
 4. Use **Manage in Android** to remove the plugin. It owns its Bluetooth connection and requests no internet permission or Hatch login.
 
+### Presets for Rest 2nd Gen
+
+Rest Remote 0.7 has three local preset slots. **Warm rain** requests amber light at 19% and rain at 10% volume. **Night light** requests amber at 7% and silence. Edit either or choose **Create preset**. Save stores the name, color, brightness, sound and volume on this phone. Tap a preset to send it to the connected Rest. Applying a mix may interrupt an active routine. The preset name stays on the phone. Local presets do not change the Hatch touch ring or import its favorites.
+
+For sound only, set brightness to zero. For light only, select Silence. With both off the plugin sends All off. Tracks must be available on the device. The expanded sound choices use IDs from the community Rest catalog and have not been verified on every firmware.
+
+#### What the comparison established
+
+Rea 7.1.0 with JADX 0.8.0 was used for static inspection of Hatch Sleep 6.49.1 (10141). This did not capture Bluetooth traffic from an actual device.
+
+| Action | Hatch Sleep shared device implementation | Rest Remote |
+| --- | --- | --- |
+| Start a routine | Selects routine playback with a routine ID and step | No verified local routine inventory. The plugin only shows a last reported mode if a Bluetooth message explicitly includes it under `state.reported.current`. |
+| Manual playback | Can supply color and sound together with remote mode, zero routine ID and zero step | Preset playback sends these fields together over the existing experimental Bluetooth transport. |
+| Adjust light or sound | Includes dedicated adjustments as well as playback requests | Separate controls remain available. A preset sends both settings in one request. |
+
+The comparison used the shared IoT device manager (methods L and C0 in class com.hatchbaby.lib.connectivity.iot.device.h), color dispatch and Bluetooth JSON writing. The shared implementation does not establish that an HBREST2 uses identical Bluetooth payloads. Acknowledgment is insufficient to confirm persistence. The three-second shutoff remains unexplained.
+
 ### Bluetooth recovery
 
 Rest Remote 0.6 keeps a connection for up to a minute when you switch apps or lock your phone. After that it releases the connection and tries the selected Rest when the same session resumes. Android can end the process, in which case select the device again. Disconnecting or leaving with Back ends the session.
@@ -20,7 +38,7 @@ While visible, the plugin retries a dropped connection or timeout up to three ti
 On a connected Rest 2nd Gen, version 0.5 adds **Light only**. It requests manual playback with a warm light at 19% and silence in one command. This stops sound and can interrupt a running routine. It omits the light timer. The observation ends after 125 seconds without sending an off command. **Light went out** records your observation and clears the estimated brightness even if the acknowledgment arrives later.
 
 
-In Rest Remote 0.4 and later the **Test light for 2 minutes** button is visible at the top and enabled after connection. The original protocol uses a two-minute observation window with a warm color command and no automatic shutoff. On HBREST2 the test sends a single warm light request at 19% brightness with an explicit 120-second duration. It leaves the sound fields alone. Keep Rest Remote open and tap **Light went out** when it goes dark. The app keeps the screen awake during observation for up to 125 seconds. Changing another setting ends the observation.
+In version 0.7 **Test light for 2 minutes** is visible before connection and moves below the controls when connected. The original protocol uses a two-minute observation window with a warm color command and no automatic shutoff. On HBREST2 the test sends a single warm light request at 19% brightness with an explicit 120-second duration. It leaves the sound fields alone. Keep Rest Remote open and tap **Light went out** when it goes dark. The app keeps the screen awake during observation for up to 125 seconds. Changing another setting ends the observation.
 
 The report shows elapsed time, acknowledgments and any light values seen in Bluetooth replies. Replies can include unrelated notifications or echoes. They do not prove the lamp changed. The test does not automatically turn the light off, so use **All off** afterward if needed. This also stops audio.
 

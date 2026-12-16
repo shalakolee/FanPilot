@@ -145,8 +145,9 @@ public final class HatchActivity extends Activity {
     int gutter = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 900) / 2));
     root.setPadding(gutter, dp(12), gutter, dp(32));
     label(root, "Rest Remote", 30, INK);
-    hint(root, "v0.6  ·  Hatch Rest  ·  Local Bluetooth");
-    restPage();
+    hint(root, "v0.7  ·  Hatch Rest  ·  Local Bluetooth");
+    if (draft != null) editor();
+    else restPage();
     small(root, "Back to FanPilot", this::finish);
   }
 
@@ -236,6 +237,128 @@ public final class HatchActivity extends Activity {
     return l;
   }
 
+  RestState draft;
+  int slot;
+  String draftName;
+
+  android.content.SharedPreferences mixes() {
+    return getSharedPreferences("localMixes", 0);
+  }
+
+  void presets(LinearLayout card) {
+    section(card, "My presets");
+    hint(card, "Saved on this phone · Tap a name to play light and sound together.");
+    LinearLayout list = box(card, false);
+    for (int i = 0; i < 3; i++) {
+      int index = i;
+      RestPreset preset = RestPreset.load(mixes(), i);
+      LinearLayout row = box(list, true);
+      Runnable edit =
+          () -> {
+            slot = index;
+            draftName = preset == null ? "Preset " + (index + 1) : preset.name;
+            if (preset != null) draft = preset.state();
+            else {
+              RestState live = rest.state;
+              draft =
+                  new RestPreset(
+                          draftName, live.color, live.level, Math.max(0, live.track), live.volume)
+                      .state();
+            }
+            render();
+            top();
+          };
+      if (preset == null) action(row, "+ Create preset", CHIP, edit);
+      else {
+        TextView play =
+            action(row, preset.name + "\n" + preset.summary(), MINT, () -> play(preset));
+        play.setTextSize(14);
+        ((LinearLayout.LayoutParams) play.getLayoutParams()).weight = 3;
+        action(row, "Edit", CHIP, edit);
+      }
+    }
+    if (rest.busy) disable(list);
+  }
+
+  void top() {
+    root.post(() -> ((ScrollView) root.getParent()).scrollTo(0, 0));
+  }
+
+  void play(RestPreset preset) {
+    if (preset.track != 0 && preset.volume > 128) {
+      android.bluetooth.BluetoothGatt link = rest.gatt;
+      new android.app.AlertDialog.Builder(this)
+          .setTitle("Play at " + Math.round(preset.volume / 2.55f) + "% volume?")
+          .setMessage("High volume can be loud near a bed.")
+          .setPositiveButton(
+              "Play",
+              (d, w) -> {
+                if (rest.gatt == link) rest.applyPreset(preset);
+              })
+          .setNegativeButton("Cancel", null)
+          .show();
+    } else rest.applyPreset(preset);
+  }
+
+  void exitEditor() {
+    draft = null;
+    render();
+    top();
+  }
+
+  @Override
+  public void onBackPressed() {
+    if (draft != null) exitEditor();
+    else super.onBackPressed();
+  }
+
+  void editor() {
+    LinearLayout other = columns(), card = panel();
+    section(card, "Edit preset");
+    hint(card, "Changes stay on this phone until you tap the saved preset.");
+    EditText name = new EditText(this);
+    name.setSingleLine(true);
+    name.setTextColor(INK);
+    name.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(32)});
+    name.setText(draftName);
+    name.setContentDescription("Preset name");
+    name.addTextChangedListener(
+        new android.text.TextWatcher() {
+          public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+          public void onTextChanged(CharSequence s, int start, int before, int count) {
+            draftName = s.toString();
+          }
+
+          public void afterTextChanged(android.text.Editable e) {}
+        });
+    card.addView(name, -1, dp(54));
+    LinearLayout row = box(card, true);
+    action(row, "Cancel", CHIP, this::exitEditor);
+    action(
+        row,
+        "Save preset",
+        GOLD,
+        () -> {
+          if (draftName.trim().isEmpty()) {
+            name.setError("Enter a name");
+            return;
+          }
+          RestPreset.save(mixes(), slot, RestPreset.from(draftName, draft));
+          exitEditor();
+        });
+    if (RestPreset.load(mixes(), slot) != null)
+      small(
+          card,
+          "Remove preset",
+          () -> {
+            RestPreset.save(mixes(), slot, null);
+            exitEditor();
+          });
+    panelParent = other;
+    controls(panel(), draft, true);
+  }
+
   void restPage() {
     LinearLayout other = a.columns(), card = a.panel();
     RestState s = rest.state;
@@ -255,12 +378,85 @@ public final class HatchActivity extends Activity {
           });
       return;
     }
+    if (s != null && rest.lastPlayback != null) hint(card, rest.lastPlayback);
     if (s != null && !rest.lastDrop.isEmpty())
       hint(card, "Reconnected · " + rest.lastDrop + ". Check the Rest before repeating a command.");
+    if (s != null && rest.second != null && (rest.trial == null || !rest.trial.ended.isEmpty()))
+      presets(card);
     if (rest.trial != null) {
       report = label(card, "", 15, INK);
       tick.run();
     }
+    boolean activeTrial = rest.trial != null && rest.trial.ended.isEmpty();
+    if (activeTrial || s == null || rest.gatt == null) checks(card, s);
+    if (rest.gatt == null) {
+      a.hint(
+          card,
+          "For Rest 2nd Gen (HBREST2) and original Rest. Close Hatch Sleep and stay nearby. No"
+              + " sign-in.");
+      a.action(
+          card,
+          rest.scan == null ? "Find nearby Rest" : "Stop scan",
+          a.GOLD,
+          () -> {
+            if (rest.scan != null) {
+              rest.stopScan();
+              rest.message = "Scan stopped";
+              a.render();
+            } else scan();
+          });
+      for (BluetoothDevice d : rest.found.values()) {
+        String address = d.getAddress();
+        a.action(
+            card,
+            "Connect · " + address.substring(address.length() - 8),
+            a.CHIP,
+            () -> rest.connect(d));
+      }
+      return;
+    }
+    if (s == null) {
+      disconnectRow(card);
+      return;
+    }
+
+    boolean gen2 = rest.second != null;
+    if (gen2) hint(card, "Estimates start at defaults. Some sounds may be unavailable offline.");
+    LinearLayout left = panelParent;
+    a.panelParent = other;
+    LinearLayout controls = a.panel();
+    if (gen2) {
+      LinearLayout power = box(card, true);
+      action(power, "Soft light", GOLD, () -> set("color", 0xffaa55));
+      action(power, "All off", CHIP, () -> set("power", 0));
+      if (rest.busy) disable(power);
+    } else
+      a.action(
+          card,
+          s.on ? "Power · On" : "Power · Off",
+          s.on ? a.GOLD : a.CHIP,
+          () -> set("power", s.on ? 0 : 1));
+    controls(controls, s, gen2);
+    panelParent = left;
+    LinearLayout tools = panel();
+    if (!activeTrial) checks(tools, s);
+    disconnectRow(tools);
+  }
+
+  void disconnectRow(LinearLayout card) {
+    LinearLayout row = a.box(card, true);
+    if (!rest.busy && rest.second == null) a.action(row, "Refresh", a.CHIP, rest::read);
+    a.action(
+        row,
+        "Disconnect",
+        a.CHIP,
+        () -> {
+          rest.close();
+          a.render();
+        });
+  }
+
+  void checks(LinearLayout card, RestState s) {
     if (rest.trial == null || !rest.trial.ended.isEmpty()) {
       if (rest.second != null && s != null) {
         TextView solo = action(card, "Light only", GOLD, () -> set("power", 1));
@@ -292,65 +488,12 @@ public final class HatchActivity extends Activity {
           });
       hint(card, "Tap when the light goes out. Other controls end the test.");
     }
-    if (rest.gatt == null) {
-      a.hint(
-          card,
-          "For Rest 2nd Gen (HBREST2) and original Rest. Close Hatch Sleep and stay nearby. No"
-              + " sign-in.");
-      a.action(
-          card,
-          rest.scan == null ? "Find nearby Rest" : "Stop scan",
-          a.GOLD,
-          () -> {
-            if (rest.scan != null) {
-              rest.stopScan();
-              rest.message = "Scan stopped";
-              a.render();
-            } else scan();
-          });
-      for (BluetoothDevice d : rest.found.values()) {
-        String address = d.getAddress();
-        a.action(
-            card,
-            "Connect · " + address.substring(address.length() - 8),
-            a.CHIP,
-            () -> rest.connect(d));
-      }
-      return;
-    }
-    LinearLayout row = a.box(card, true);
-    if (!rest.busy && rest.second == null) a.action(row, "Refresh", a.CHIP, rest::read);
-    a.action(
-        row,
-        "Disconnect",
-        a.CHIP,
-        () -> {
-          rest.close();
-          a.render();
-        });
-    if (s == null) return;
-    boolean gen2 = rest.second != null;
-    if (gen2)
-      hint(
-          card,
-          "Experimental · Sliders start at defaults. Check changes on your Rest. Start with a low"
-              + " volume.");
-    a.panelParent = other;
-    LinearLayout controls = a.panel();
-    for (String c : Arrays.asList("power", "light", "color", "volume", "sound")) {
-      if (gen2 && c.equals("power")) {
-        LinearLayout power = box(card, true);
-        action(power, "Soft light", GOLD, () -> set("color", 0xffaa55));
-        action(power, "All off", CHIP, () -> set(c, 0));
-        if (rest.busy) disable(power);
-      } else if (c.equals("power"))
-        a.action(
-            card,
-            s.on ? "Power · On" : "Power · Off",
-            s.on ? a.GOLD : a.CHIP,
-            () -> set(c, s.on ? 0 : 1));
+  }
+
+  void controls(LinearLayout controls, RestState s, boolean gen2) {
+    for (String c : Arrays.asList("light", "color", "volume", "sound")) {
       if (c.equals("light"))
-        slider(controls, c, gen2 ? "Estimated brightness" : "Brightness", s.level);
+        slider(controls, c, gen2 && draft == null ? "Estimated brightness" : "Brightness", s.level);
       if (c.equals("volume")) slider(controls, c, "Volume", s.volume);
       if (c.equals("color")) {
         a.section(controls, "Light color");
@@ -373,17 +516,17 @@ public final class HatchActivity extends Activity {
       if (c.equals("sound")) {
         a.section(controls, "Sound");
         LinearLayout sounds = null;
-        for (int i = 0; i < RestState.TRACK.length; i++) {
+        for (int i = 0; i < (gen2 ? Rest2.IDS.length : RestState.TRACK.length); i++) {
           if (i % 3 == 0) sounds = a.box(controls, true);
-          int n = RestState.TRACK[i];
+          int n = Rest2.trackAt(i);
           TextView b =
-              a.action(sounds, RestState.SOUND[i], s.track == n ? a.MINT : a.CHIP, () -> set(c, n));
+              a.action(sounds, Rest2.soundName(n), s.track == n ? a.MINT : a.CHIP, () -> set(c, n));
           b.setTextSize(14);
           b.setMinWidth(0);
         }
       }
     }
-    if (rest.busy) disable(controls);
+    if (draft == null && rest.busy) disable(controls);
   }
 
   void disable(android.view.View view) {
@@ -412,17 +555,23 @@ public final class HatchActivity extends Activity {
 
           public void onProgressChanged(SeekBar b, int n, boolean user) {
             title.setText(label + " · " + Math.round(n / 2.55f) + "%");
-            if (user && !moving) set(c, n);
+            if (user && draft != null) draft.change(c, n);
+            else if (user && !moving) set(c, n);
           }
 
           public void onStopTrackingTouch(SeekBar b) {
             moving = false;
-            set(c, b.getProgress());
+            if (draft == null) set(c, b.getProgress());
           }
         });
   }
 
   void set(String c, int n) {
+    if (draft != null) {
+      draft.change(c, n);
+      render();
+      return;
+    }
     if (rest.busy) return;
     if (c.equals("volume") && n > 128) {
       new android.app.AlertDialog.Builder(this)

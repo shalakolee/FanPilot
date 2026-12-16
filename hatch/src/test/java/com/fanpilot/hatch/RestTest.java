@@ -12,6 +12,104 @@ import org.robolectric.annotation.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
 public class RestTest {
+  @Test
+  public void ignoresDesiredAndEchoedPresets() throws Exception {
+    JSONObject routine =
+        new JSONObject()
+            .put(
+                "current",
+                new JSONObject().put("playing", "routine").put("srId", 42).put("step", 1));
+    assertNull(Rest2.playbackReport(new JSONObject().put("state", routine)));
+    assertNull(
+        Rest2.playbackReport(
+            new JSONObject().put("state", new JSONObject().put("desired", routine))));
+    assertTrue(
+        Rest2.playbackReport(
+                new JSONObject().put("state", new JSONObject().put("reported", routine)))
+            .contains("Routine 42 · Step 1"));
+  }
+
+  @Test
+  public void combinedPresetIsOneManualRequest() throws Exception {
+    RestPreset preset = new RestPreset("Bedtime", 0x123456, 70, 7, 26);
+    Rest2 decoder = new Rest2();
+    JSONObject request = null;
+    for (byte[] bytes : Rest2.packets(preset.request())) {
+      assertNull(request);
+      request = decoder.receive(bytes);
+    }
+    JSONObject current = request.getJSONObject("state").getJSONObject("current");
+    assertEquals("remote", current.getString("playing"));
+    assertEquals(0, current.getInt("srId"));
+    assertEquals(0, current.getInt("step"));
+    JSONObject light = current.getJSONObject("color");
+    assertFalse(light.has("duration"));
+    assertFalse(light.has("until"));
+    assertEquals(70 * 257, light.getInt("i"));
+    assertEquals(0x56 * 257, light.getInt("b"));
+    JSONObject audio = current.getJSONObject("sound");
+    assertEquals(10139, audio.getInt("id"));
+    assertEquals(26 * 257, audio.getInt("v"));
+    assertEquals("indefinite", audio.getString("until"));
+    assertFalse(request.toString().contains("Bedtime"));
+  }
+
+  @Test
+  public void presetStorageAndAudioChoices() throws Exception {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    assertEquals(7, RestPreset.load(a.mixes(), 0).track);
+    assertNull(RestPreset.load(a.mixes(), 2));
+    Set<Integer> ids = new HashSet<>();
+    for (int i = 0; i < Rest2.IDS.length; i++) {
+      int track = Rest2.trackAt(i);
+      assertTrue(ids.add(Rest2.soundId(track)));
+      assertFalse(Rest2.soundName(track).isEmpty());
+      RestPreset mix = new RestPreset("Saved", 0xffffff, 0, track, 12);
+      RestPreset.save(a.mixes(), 2, mix);
+      RestPreset loaded = RestPreset.load(a.mixes(), 2);
+      assertEquals(mix.summary(), loaded.summary());
+      assertEquals(track, loaded.track);
+      JSONObject current = loaded.request().getJSONObject("state").getJSONObject("current");
+      if (track == 0) assertEquals("none", current.getString("playing"));
+      else assertEquals(0, current.getJSONObject("color").getInt("i"));
+    }
+    RestPreset.save(a.mixes(), 0, null);
+    assertNull(RestPreset.load(a.mixes(), 0));
+    assertThrows(IllegalArgumentException.class, () -> new RestPreset("Invalid", 0, 0, 1, 5));
+  }
+
+  @Test
+  public void editingDoesNotChangeLiveStateOrWrite() {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    a.rest.state = RestPreset.load(a.mixes(), 0).state();
+    a.draft = RestPreset.load(a.mixes(), 1).state();
+    a.draftName = "Sleep";
+    a.set("sound", 10145);
+    a.set("color", 0xff0000);
+    assertEquals(7, a.rest.state.track);
+    assertEquals(0xffaa55, a.rest.state.color);
+    assertEquals(10145, a.draft.track);
+    assertNull(a.rest.pending);
+    assertTrue(a.rest.writes.isEmpty());
+  }
+
+  @Test
+  public void presetRequiresAcknowledgmentAndCannotReplay() {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    RestLink l = a.rest;
+    l.state = RestPreset.load(a.mixes(), 1).state();
+    for (String result : new String[] {null, "declined", "OK"}) {
+      l.pending = "preset";
+      l.pendingPreset = RestPreset.load(a.mixes(), 0);
+      l.complete(result);
+      assertEquals("OK".equals(result) ? 7 : 0, l.state.track);
+      assertNull(l.pendingPreset);
+    }
+    l.pendingPreset = RestPreset.load(a.mixes(), 1);
+    l.close();
+    assertNull(l.pendingPreset);
+  }
+
   private static android.bluetooth.BluetoothDevice device() {
     return android.bluetooth.BluetoothAdapter.getDefaultAdapter()
         .getRemoteDevice("00:11:22:33:44:55");

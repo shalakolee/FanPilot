@@ -27,6 +27,8 @@ final class RestLink {
   Rest2 second;
   final ArrayDeque<byte[]> writes = new ArrayDeque<>();
   LightTrial trial;
+  String lastPlayback;
+  RestPreset pendingPreset;
   String pending;
   int pendingValue;
   boolean sentLast;
@@ -45,7 +47,8 @@ final class RestLink {
     h.removeCallbacks(noReply);
     h.removeCallbacks(timeout);
     if ("OK".equalsIgnoreCase(result)) {
-      state.change(pending, pendingValue);
+      if (pendingPreset != null) state = pendingPreset.state();
+      else state.change(pending, pendingValue);
       if (trial != null && trial.markedOff) state.lightWentOut();
       message = "Rest acknowledged · Check the device";
     } else if (result == null) {
@@ -58,6 +61,7 @@ final class RestLink {
           result == null
               ? "No acknowledgment"
               : "OK".equalsIgnoreCase(result) ? "Acknowledged" : "Declined";
+    pendingPreset = null;
     pending = null;
     busy = false;
     update.run();
@@ -186,6 +190,8 @@ final class RestLink {
     BluetoothGatt old = gatt;
     gatt = null;
     second = null;
+    lastPlayback = null;
+    pendingPreset = null;
     pending = null;
     writes.clear();
     reply = null;
@@ -282,7 +288,15 @@ final class RestLink {
     }
   }
 
+  void applyPreset(RestPreset preset) {
+    if (second != null && preset != null) send("preset", 0, preset);
+  }
+
   void write(String control, int value) {
+    send(control, value, null);
+  }
+
+  private void send(String control, int value, RestPreset preset) {
     if (busy || state == null || gatt == null) return;
     boolean lightOnly = second != null && "power".equals(control) && value == 1;
     trial =
@@ -290,7 +304,9 @@ final class RestLink {
     if (trial != null) trial.lightOnly = lightOnly;
     if (second != null) {
       try {
-        writes.addAll(Rest2.packets(Rest2.change(state, control, value)));
+        writes.addAll(
+            Rest2.packets(preset == null ? Rest2.change(state, control, value) : preset.request()));
+        pendingPreset = preset;
         pending = control;
         pendingValue = value;
         reply = null;
@@ -451,6 +467,11 @@ final class RestLink {
                 if (g != gatt || second == null || c != feedback) return;
                 org.json.JSONObject obj = second.receive(copy);
                 if (obj != null && trial != null) trial.observe(obj, SystemClock.elapsedRealtime());
+                String reported = Rest2.playbackReport(obj);
+                if (reported != null && !reported.equals(lastPlayback)) {
+                  lastPlayback = reported;
+                  if (!busy && app.draft == null) update.run();
+                }
                 if (pending == null
                     || !sentLast
                     || obj == null

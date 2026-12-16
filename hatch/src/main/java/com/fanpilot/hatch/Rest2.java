@@ -15,15 +15,47 @@ final class Rest2 {
       MODEL = UUID.fromString("00002a24-0000-1000-8000-00805f9b34fb"),
       CCC = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
   static final int[] IDS = {
-    19998, 10142, 10137, 10143, 10138, 10141, 10139, 10140, 10148, 10192, 10193, 10194
+    19998, 10142, 10137, 10143, 10138, 10141, 10139, 10140, 10148, 10192, 10193, 10194, 10200,
+    10146, 10144, 10198, 10145, 10082, 10056, 10195
   };
+
+  static String playbackReport(JSONObject reply) {
+    JSONObject state = reply == null ? null : reply.optJSONObject("state");
+    JSONObject reported = state == null ? null : state.optJSONObject("reported");
+    JSONObject current = reported == null ? null : reported.optJSONObject("current");
+    if (current == null) return null;
+    String mode = current.optString("playing");
+    if ("remote".equals(mode)) return "Last device report · Manual playback";
+    if ("none".equals(mode)) return "Last device report · Stopped";
+    if (!"routine".equals(mode)) return null;
+    long id = current.optLong("srId", -1);
+    int step = current.optInt("step", -1);
+    return "Last device report · Routine"
+        + (id > 0 ? " " + id : "")
+        + (step >= 0 ? " · Step " + step : "");
+  }
 
   static boolean matches(String name) {
     return "RIOT".equalsIgnoreCase(name.trim()) || "HBREST2".equalsIgnoreCase(name.trim());
   }
 
+  static final String[] EXTRA = {
+    "Brown noise", "Thunder", "Heartbeat", "Vacuum", "Fan", "Forest lake", "Calm sea", "Campfire"
+  };
+
+  static int trackAt(int index) {
+    return index < RestState.TRACK.length ? RestState.TRACK[index] : IDS[index];
+  }
+
+  static String soundName(int track) {
+    for (int i = 0; i < IDS.length; i++)
+      if (trackAt(i) == track)
+        return i < RestState.TRACK.length ? RestState.SOUND[i] : EXTRA[i - RestState.TRACK.length];
+    throw new IllegalArgumentException();
+  }
+
   static int soundId(int track) {
-    for (int i = 0; i < IDS.length; i++) if (RestState.TRACK[i] == track) return IDS[i];
+    for (int i = 0; i < IDS.length; i++) if (trackAt(i) == track) return IDS[i];
     throw new IllegalArgumentException();
   }
 
