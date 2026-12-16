@@ -6,7 +6,7 @@ Install FanPilot Lab on Android 12 or later. Its package and settings are separa
 
 1. Install the separate Rest Remote APK. It has no launcher icon. Open FanPilot Lab and choose **Settings → Plugins → Rest Remote**. The plugin is also available during initial room setup.
 2. Close Hatch Sleep, enable Bluetooth, tap **Find nearby Rest** and grant Nearby devices to Rest Remote. Select your device. Connecting alone sends no light or sound change.
-3. On HBREST2, check **On this Rest** for routine IDs after connecting. No touch ring interaction is needed for this check. Start at low volume before choosing a sound. Sound selection uses tracks stored on the device.
+3. On HBREST2, check **On this Rest** for routine IDs after connecting. No touch ring interaction is needed for this check. Start at low volume before choosing a sound. See the [feature checklist and sound test](rest-features.md).
 4. Use **Manage in Android** to remove the plugin. It owns its Bluetooth connection and requests no internet permission or Hatch login.
 
 ### Check for saved routines (Rest Remote 0.11)
@@ -33,11 +33,11 @@ Under **Bluetooth feedback**, tap **Refresh counts** after changing a routine. J
 
 Rest Remote supports up to 12 local presets and preserves earlier mixes. **Warm rain** requests amber light at 19% and rain at 10% volume. **Night light** requests amber at 7% and silence. Edit either or choose **Create from current settings**. Review the sliders before saving because they may reflect estimates. An unrecognized track starts as Silence in the editor. Save stores the name, color, brightness, sound and volume on this phone. Tap a preset to send it to the connected Rest. Applying a mix may interrupt an active routine. The preset name stays on the phone. Local presets do not change the Hatch touch ring or import its favorites.
 
-**Custom color** opens red, green and blue sliders. In the editor they update your draft. On the main remote, tap **Apply color** to transmit the new color.
+Drag the RGB wheel toward the center for white or toward the rim for saturated color. Release to apply the selection once. In the editor this changes only your draft. Use the brightness slider for intensity.
 
 The light and sound each have an optional 15, 30, 60 or 120 minute timer. For example, set Light timer to 15m and Sound timer to None for a short night light with continuous rain. Saving sends nothing. Playing sends the durations in seconds for enabled channels. The Rest handles timing if supported. The phone does not schedule a fallback stop or assume a timer has elapsed.
 
-For sound only, set brightness to zero. For light only, select Silence. With both off the plugin sends All off. Tracks must be available on the device. The expanded sound choices use IDs from the community Rest catalog and have not been verified on every firmware.
+For sound only, set brightness to zero. For light only, select Silence. With both off the plugin sends All off. **Track links** includes a WAV URL in each sound request by default. The Rest may fetch audio over Wi-Fi. **Device only** omits the URL and requires a locally available track. The choice applies to direct playback and saved mixes. The expanded sound choices use IDs from the community Rest catalog and have not been verified on every firmware.
 
 #### What the comparison established
 

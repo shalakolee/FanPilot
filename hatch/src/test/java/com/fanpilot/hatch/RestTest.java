@@ -742,4 +742,67 @@ public class RestTest {
     assertTrue(prefs.getAll().isEmpty());
     assertTrue(a.rest.writes.isEmpty());
   }
+
+  @Test
+  public void manualAudioStartsEvenIfLightIsOn() throws Exception {
+    RestState state = new RestState();
+    state.on = true;
+    state.level = 48;
+    state.volume = 26;
+    Set<String> urls = new HashSet<>();
+    for (int i = 1; i < Rest2.IDS.length; i++) {
+      int track = Rest2.trackAt(i);
+      JSONObject request = Rest2.change(state, "sound", track, false, true);
+      Rest2 receiver = new Rest2();
+      JSONObject reply = null;
+      for (byte[] part : Rest2.packets(request)) reply = receiver.receive(part);
+      JSONObject current = reply.getJSONObject("state").getJSONObject("current");
+      assertEquals("remote", current.getString("playing"));
+      assertFalse(current.getBoolean("paused"));
+      assertEquals(1, current.getInt("step"));
+      assertFalse(current.has("color"));
+      JSONObject sound = current.getJSONObject("sound");
+      assertEquals(Rest2.IDS[i], sound.getInt("id"));
+      assertEquals(26 * 257, sound.getInt("v"));
+      assertFalse(sound.getBoolean("mute"));
+      String url = sound.getString("url");
+      assertTrue(url.startsWith("https://") && url.endsWith(".wav"));
+      assertTrue(urls.add(url));
+      RestPreset preset = new RestPreset("Mix", 0xffaa55, 48, track, 26);
+      assertEquals(
+          url,
+          preset
+              .request(true)
+              .getJSONObject("state")
+              .getJSONObject("current")
+              .getJSONObject("sound")
+              .getString("url"));
+      assertFalse(preset.request(false).toString().contains("url"));
+      assertFalse(Rest2.change(state, "sound", track, false, false).toString().contains("url"));
+    }
+    assertEquals(19, urls.size());
+    assertFalse(Rest2.change(state, "sound", 0, false, true).toString().contains("url"));
+  }
+
+  @Test
+  public void wheelCommitsOnlyOnReleaseAndCancelsSafely() {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    List<Integer> colors = new ArrayList<>();
+    ColorWheel wheel = new ColorWheel(a, 0x00ff00, colors::add);
+    a.root.addView(wheel);
+    wheel.layout(0, 0, 400, 400);
+    for (int action : new int[] {0, 2, 3}) {
+      wheel.onTouchEvent(android.view.MotionEvent.obtain(0, 1, action, 200, 200, 0));
+    }
+    assertTrue(colors.isEmpty());
+    assertEquals(0x00ff00, wheel.rgb());
+    for (int action : new int[] {0, 2, 1})
+      wheel.onTouchEvent(android.view.MotionEvent.obtain(0, 1, action, 200, 200, 0));
+    assertEquals(Collections.singletonList(0xffffff), colors);
+    for (int action : new int[] {0, 2, 1})
+      wheel.onTouchEvent(
+          android.view.MotionEvent.obtain(0, 1, action, action == 0 ? 200 : 399, 200, 0));
+    assertEquals(Integer.valueOf(0xff0000), colors.get(1));
+    assertEquals(2, colors.size());
+  }
 }

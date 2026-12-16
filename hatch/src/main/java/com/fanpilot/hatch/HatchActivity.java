@@ -145,7 +145,7 @@ public final class HatchActivity extends Activity {
     int gutter = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 900) / 2));
     root.setPadding(gutter, dp(12), gutter, dp(32));
     label(root, "Rest Remote", 30, INK);
-    hint(root, "v0.11  ·  Hatch Rest  ·  Local Bluetooth");
+    hint(root, "v0.12  ·  Hatch Rest  ·  Local Bluetooth");
     if (draft != null) editor();
     else restPage();
     small(root, "Back to FanPilot", this::finish);
@@ -615,25 +615,21 @@ public final class HatchActivity extends Activity {
       if (c.equals("volume")) slider(controls, c, "Volume", s.volume);
       if (c.equals("color")) {
         a.section(controls, "Light color");
-        LinearLayout colors = a.box(controls, true);
-        for (int color : new int[] {0xff5544, 0xffaa55, 0xffffff, 0x65eaca, 0x5997ff, 0xbb87ff}) {
-          TextView swatch =
-              a.action(
-                  colors, s.color == color ? "✓" : "", 0xff000000 | color, () -> set(c, color));
-          swatch.setMinWidth(0);
-          GradientDrawable tile = fill(0xff000000 | color, 16);
-          tile.setStroke(a.dp(1), 0x66818b8b);
-          swatch.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33888888), tile, null));
-          swatch.setTextColor(Color.BLACK);
-          swatch.setContentDescription(String.format(Locale.ROOT, "Color #%06X", color));
-        }
-        if (gen2) customColor(controls, s);
+        ColorWheel wheel = new ColorWheel(this, s.color, rgb -> set("color", rgb));
+        wheel.setContentDescription(
+            "Color wheel. Center for white, edge for full color. Arrow keys adjust, Enter"
+                + " applies.");
+        controls.addView(wheel, -1, dp(244));
         if (!gen2)
           a.action(
               controls, "Rainbow", s.color == 0xfefefe ? a.MINT : a.CHIP, () -> set(c, 0xfefefe));
       }
       if (c.equals("sound")) {
         a.section(controls, "Sound");
+        if (gen2 && draft == null) {
+          audioSource(controls);
+          if (s.volume == 0) hint(controls, "Volume is at zero. Raise it before playing sound.");
+        }
         LinearLayout sounds = null;
         for (int i = 0; i < (gen2 ? Rest2.IDS.length : RestState.TRACK.length); i++) {
           if (i % 3 == 0) sounds = a.box(controls, true);
@@ -648,48 +644,28 @@ public final class HatchActivity extends Activity {
     if (draft == null && rest.busy) disable(controls);
   }
 
-  void customColor(LinearLayout parent, RestState s) {
-    LinearLayout extra = box(parent, false);
-    extra.setVisibility(View.GONE);
-    TextView open =
-        action(
-            parent,
-            String.format(Locale.ROOT, "Custom color · #%06X", s.color),
-            CHIP,
-            () ->
-                extra.setVisibility(extra.getVisibility() == View.GONE ? View.VISIBLE : View.GONE));
-    int[] rgb = {s.color};
-    TextView sample = label(extra, "", 15, INK);
-    sample.setMinHeight(dp(36));
-    sample.setBackground(fill(0xff000000 | rgb[0], 12));
-    for (int shift : new int[] {16, 8, 0}) {
-      String channel = shift == 16 ? "Red" : shift == 8 ? "Green" : "Blue";
-      LinearLayout line = box(extra, true);
-      TextView name = label(line, channel, 14, INK);
-      name.setWidth(dp(58));
-      SeekBar bar = new SeekBar(this);
-      bar.setMax(255);
-      bar.setProgress((rgb[0] >> shift) & 255);
-      bar.setContentDescription(channel);
-      bar.setProgressTintList(ColorStateList.valueOf(MINT));
-      bar.setThumbTintList(ColorStateList.valueOf(MINT));
-      line.addView(bar, new LinearLayout.LayoutParams(0, dp(48), 1));
-      bar.setOnSeekBarChangeListener(
-          new SeekBar.OnSeekBarChangeListener() {
-            public void onStartTrackingTouch(SeekBar b) {}
+  boolean audioLinks() {
+    return mixes().getBoolean("audioLinks", true);
+  }
 
-            public void onStopTrackingTouch(SeekBar b) {}
-
-            public void onProgressChanged(SeekBar b, int n, boolean user) {
-              if (!user) return;
-              rgb[0] = (rgb[0] & ~(255 << shift)) | (n << shift);
-              sample.setBackground(fill(0xff000000 | rgb[0], 12));
-              open.setText(String.format(Locale.ROOT, "Custom color · #%06X", rgb[0]));
-              if (draft != null) draft.color = rgb[0];
-            }
+  void audioSource(LinearLayout parent) {
+    boolean links = audioLinks();
+    LinearLayout row = box(parent, true);
+    for (boolean enabled : new boolean[] {true, false}) {
+      action(
+          row,
+          enabled ? "Track links" : "Device only",
+          enabled == links ? MINT : CHIP,
+          () -> {
+            mixes().edit().putBoolean("audioLinks", enabled).apply();
+            render();
           });
     }
-    if (draft == null) action(extra, "Apply color", MINT, () -> set("color", rgb[0]));
+    hint(
+        parent,
+        links
+            ? "Rest may use Wi-Fi to fetch a missing track."
+            : "Uses sounds already available on your Rest.");
   }
 
   void disable(android.view.View view) {
@@ -736,6 +712,24 @@ public final class HatchActivity extends Activity {
       return;
     }
     if (rest.busy) return;
+    if (c.equals("sound")
+        && n != 0
+        && rest.second != null
+        && rest.state != null
+        && rest.state.volume > 128) {
+      BluetoothGatt link = rest.gatt;
+      new android.app.AlertDialog.Builder(this)
+          .setTitle("Play at high volume?")
+          .setMessage("Lower the volume first if the Rest is near a bed.")
+          .setPositiveButton(
+              "Play",
+              (d, w) -> {
+                if (link == rest.gatt) rest.write(c, n);
+              })
+          .setNegativeButton("Cancel", null)
+          .show();
+      return;
+    }
     if (c.equals("volume") && n > 128) {
       new android.app.AlertDialog.Builder(this)
           .setTitle("Set volume to " + Math.round(n / 2.55f) + "%?")

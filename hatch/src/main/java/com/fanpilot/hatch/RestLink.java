@@ -429,8 +429,8 @@ final class RestLink {
                 routineId > 0
                     ? reports.play(routineId)
                     : preset == null
-                        ? Rest2.change(state, control, value, adjust)
-                        : preset.request()));
+                        ? Rest2.change(state, control, value, adjust, app.audioLinks())
+                        : preset.request(app.audioLinks())));
         pendingPreset = preset;
         pending = control;
         pendingValue = value;

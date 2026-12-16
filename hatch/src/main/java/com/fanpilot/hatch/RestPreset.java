@@ -115,6 +115,10 @@ final class RestPreset {
   }
 
   JSONObject request() throws JSONException {
+    return request(true);
+  }
+
+  JSONObject request(boolean links) throws JSONException {
     if (level == 0 && track == 0) return Rest2.change(state(), "power", 0);
     JSONObject light = Rest2.color(level == 0 ? 0 : color, level);
     light.remove("until");
@@ -123,6 +127,7 @@ final class RestPreset {
             .put("id", Rest2.soundId(track))
             .put("until", "indefinite")
             .put("mute", false);
+    if (track != 0 && links) sound.put("url", RestAudio.url(Rest2.soundId(track)));
     if (track != 0) sound.put("v", volume * 257);
     if (level > 0 && lightMinutes > 0)
       light.put("until", "duration").put("duration", 60 * lightMinutes);
@@ -132,6 +137,7 @@ final class RestPreset {
         new JSONObject()
             .put("srId", 0)
             .put("playing", "remote")
+            .put("paused", false)
             .put("step", 0)
             .put("color", light)
             .put("sound", sound);

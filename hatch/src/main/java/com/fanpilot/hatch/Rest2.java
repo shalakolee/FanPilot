@@ -86,7 +86,14 @@ final class Rest2 {
 
   static JSONObject change(RestState state, String control, int value, boolean adjust)
       throws JSONException {
-    if (value < 0 || value > (control.equals("color") ? 0xffffff : 255))
+    return change(state, control, value, adjust, true);
+  }
+
+  static JSONObject change(
+      RestState state, String control, int value, boolean adjust, boolean links)
+      throws JSONException {
+    if (value < 0
+        || (!"sound".equals(control) && value > (control.equals("color") ? 0xffffff : 255)))
       throw new IllegalArgumentException();
     JSONObject current = new JSONObject();
     switch (control) {
@@ -143,10 +150,15 @@ final class Rest2 {
                 .put("id", soundId(value))
                 .put("mute", false)
                 .put("until", "indefinite");
+        if (value != 0 && links) sound.put("url", RestAudio.url(soundId(value)));
         if (!adjust && value != 0) sound.put("v", Math.min(65535, state.volume * 257));
         current.put("sound", sound);
-        if (!adjust && !state.on && value != 0)
-          current.put("playing", "remote").put("step", 0).put("srId", 0);
+        if (!adjust && value != 0)
+          current
+              .put("playing", "remote")
+              .put("paused", false)
+              .put("step", links ? 1 : 0)
+              .put("srId", 0);
         break;
       default:
         throw new IllegalArgumentException();
