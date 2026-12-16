@@ -145,7 +145,7 @@ public final class HatchActivity extends Activity {
     int gutter = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 900) / 2));
     root.setPadding(gutter, dp(12), gutter, dp(32));
     label(root, "Rest Remote", 30, INK);
-    hint(root, "v0.8  ·  Hatch Rest  ·  Local Bluetooth");
+    hint(root, "v0.9  ·  Hatch Rest  ·  Local Bluetooth");
     if (draft != null) editor();
     else restPage();
     small(root, "Back to FanPilot", this::finish);
@@ -394,12 +394,21 @@ public final class HatchActivity extends Activity {
             card,
             "Color and sound changes leave the routine, brightness and volume settings alone."
                 + " Presets start manual playback.");
+      section(card, "On this Rest");
+      hint(
+          card,
+          rest.reports.inventorySeen
+              ? "Listed routines · " + rest.reports.listed()
+              : rest.inventoryStatus);
+      if (rest.feedback != null
+          && !rest.skipInventory
+          && (rest.feedback.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) != 0)
+        small(card, "Read preset list", rest::readInventory);
       if (!rest.reports.routines.isEmpty()) {
-        section(card, "Routines heard from this Rest");
         for (long id : rest.reports.routines)
           action(
                   card,
-                  "Start routine " + id,
+                  rest.reports.label(id),
                   CHIP,
                   () -> {
                     BluetoothGatt link = rest.gatt;

@@ -12,6 +12,74 @@ import org.robolectric.annotation.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
 public class RestTest {
+  private static JSONObject deviceList(JSONObject fields) throws Exception {
+    return new JSONObject().put("state", new JSONObject().put("reported", fields));
+  }
+
+  @Test
+  public void allListedRoutinesWithoutPlayback() throws Exception {
+    RestLink l = Robolectric.buildActivity(HatchActivity.class).setup().get().rest;
+    l.second = new Rest2();
+    l.state = new RestState();
+    JSONObject list =
+        deviceList(
+            new JSONObject()
+                .put("button0", new org.json.JSONArray("[71,80,71,0]"))
+                .put("srIds", new org.json.JSONArray("[80,51,9000000001]")));
+    for (byte[] p : Rest2.packets(list)) l.receiveJson(p);
+    assertEquals(Arrays.asList(71L, 80L, 51L, 9000000001L), new ArrayList<>(l.reports.routines));
+    assertEquals("Ring 2 · Routine 80", l.reports.label(80L));
+    assertEquals(4, l.reports.listed());
+    assertEquals(0, l.reports.count);
+    assertFalse(l.state.on);
+    assertNull(l.pending);
+    assertTrue(l.writes.isEmpty());
+    l.close();
+    assertFalse(l.reports.inventorySeen);
+    assertEquals(0, l.reports.listed());
+  }
+
+  @Test
+  public void inventoryDoesNotTrustEchoesOrCorruptLists() throws Exception {
+    RestReports r = new RestReports();
+    JSONObject base = new JSONObject().put("srIds", new org.json.JSONArray("[70,72]"));
+    assertFalse(r.inventory(new JSONObject().put("state", new JSONObject().put("desired", base))));
+    assertTrue(r.inventory(deviceList(base)));
+    assertFalse(
+        r.inventory(deviceList(new JSONObject().put("srIds", new org.json.JSONArray("[1,2.4]")))));
+    assertEquals(2, r.listed());
+    assertTrue(r.inventory(deviceList(new JSONObject().put("srIds", new org.json.JSONArray()))));
+    assertTrue(r.inventorySeen);
+    assertEquals(0, r.listed());
+    assertThrows(IllegalArgumentException.class, () -> r.play(70));
+  }
+
+  @Test
+  public void inventoryReadDoesNotStartACommandOrConsumeNotifications() throws Exception {
+    RestLink l = Robolectric.buildActivity(HatchActivity.class).setup().get().rest;
+    l.connect(device());
+    l.second = new Rest2();
+    l.state = new RestState();
+    l.feedback = new android.bluetooth.BluetoothGattCharacteristic(Rest2.NOTIFY, 18, 0);
+    for (int n : new int[] {14, 23}) {
+      l.readPending = true;
+      l.busy = true;
+      byte[] data =
+          deviceList(new JSONObject().put("srIds", new org.json.JSONArray().put(n)))
+              .toString()
+              .getBytes("UTF-8");
+      l.callbacks.onCharacteristicRead(l.gatt, l.feedback, data, 0);
+      advance(100);
+      assertFalse(l.busy);
+      assertFalse(l.readPending);
+      assertEquals(Collections.singleton((long) n), l.reports.routines);
+      assertTrue(l.writes.isEmpty());
+    }
+    assertFalse(l.snapshot(new byte[] {1, 2}));
+    assertFalse(l.snapshot("{\"result\":\"OK\"}".getBytes("UTF-8")));
+    l.close();
+  }
+
   @Test
   public void descriptorResultsAndStaleConnectionIsolation() {
     RestLink l = Robolectric.buildActivity(HatchActivity.class).setup().get().rest;

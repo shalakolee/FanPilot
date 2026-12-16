@@ -168,7 +168,7 @@ final class Rest2 {
       input.reset();
       expected = 0;
     }
-    if (index != expected || input.size() + packet.length - 4 > 8192) {
+    if (index != expected || input.size() + packet.length - 4 > 65536) {
       input.reset();
       expected = 0;
       return null;

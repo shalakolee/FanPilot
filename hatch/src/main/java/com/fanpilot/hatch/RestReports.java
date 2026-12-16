@@ -6,7 +6,61 @@ import org.json.*;
 // Per connection. Never treat a desired update, command echo or ACK as playback feedback.
 final class RestReports {
   final Set<Long> routines = new LinkedHashSet<>();
+  private final Set<Long> ring = new LinkedHashSet<>(),
+      saved = new LinkedHashSet<>(),
+      heard = new LinkedHashSet<>();
+  boolean inventorySeen;
   int count;
+
+  private boolean replace(JSONArray list, Set<Long> dst) {
+    if (list == null || list.length() > 512) return false;
+    Set<Long> fresh = new LinkedHashSet<>();
+    for (int i = 0; i < list.length(); i++) {
+      Object id = list.opt(i);
+      if (!(id instanceof Long || id instanceof Integer)) return false;
+      long n = ((Number) id).longValue();
+      if (n > 0) fresh.add(n);
+    }
+    dst.clear();
+    dst.addAll(fresh);
+    return true;
+  }
+
+  String label(long id) {
+    int pos = 0;
+    for (long n : ring) {
+      pos++;
+      if (n == id) return "Ring " + pos + " · Routine " + id;
+    }
+    return (saved.contains(id) ? "Saved" : "Observed") + " · Routine " + id;
+  }
+
+  private void rebuild() {
+    routines.clear();
+    routines.addAll(ring);
+    routines.addAll(saved);
+    routines.addAll(heard);
+  }
+
+  boolean inventory(JSONObject message) {
+    JSONObject envelope = message == null ? null : message.optJSONObject("state");
+    JSONObject report = envelope == null ? null : envelope.optJSONObject("reported");
+    if (report == null) return false;
+    boolean changed = replace(report.optJSONArray("button0"), ring);
+    changed |= replace(report.optJSONArray("srIds"), saved);
+    if (changed) {
+      inventorySeen = true;
+      rebuild();
+    }
+    return changed;
+  }
+
+  int listed() {
+    Set<Long> ids = new HashSet<>(ring);
+    ids.addAll(saved);
+    return ids.size();
+  }
+
   String mode;
   long routine;
   private final Map<String, Integer> deferred = new HashMap<>();
@@ -42,7 +96,8 @@ final class RestReports {
           long n = ((Number) id).longValue();
           if (n > 0) {
             routine = n;
-            if (routines.size() < 32) routines.add(n);
+            if (heard.size() < 32) heard.add(n);
+            rebuild();
           }
         }
       }

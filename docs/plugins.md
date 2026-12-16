@@ -6,14 +6,22 @@ Install FanPilot Lab on Android 12 or later. Its package and settings are separa
 
 1. Install the separate Rest Remote APK. It has no launcher icon. Open FanPilot Lab and choose **Settings → Plugins → Rest Remote**. The plugin is also available during initial room setup.
 2. Close Hatch Sleep, enable Bluetooth, tap **Find nearby Rest** and grant Nearby devices to Rest Remote. Select your device. Connecting alone sends no light or sound change.
-3. On HBREST2, start a familiar routine with the touch ring. Turn on **Adjust current routine**, then try the brightness and color controls. Start at low volume before choosing a sound. Sound selection uses tracks stored on the device.
+3. On HBREST2, check **On this Rest** for routine IDs after connecting. No touch ring interaction is needed for this check. Start at low volume before choosing a sound. Sound selection uses tracks stored on the device.
 4. Use **Manage in Android** to remove the plugin. It owns its Bluetooth connection and requests no internet permission or Hatch login.
 
-### Adjust an existing routine (Rest Remote 0.8)
+### Check for saved routines (Rest Remote 0.9)
+
+Connect and leave the touch ring alone. The plugin listens for lists in Bluetooth reports and attempts one read if the Rest advertises read support on its JSON channel. **Read preset list** repeats that check when available. No command starts or changes playback during discovery.
+
+**On this Rest** shows the number of unique IDs received in the lists. Ring entries follow the order of `button0`, saved entries are additional IDs in `srIds`, and observed entries come from active playback. The plugin does not know names, steps, schedules or whether every preset was included. If the Rest sends no list, the plugin says so and keeps listening. It clears IDs on disconnect.
+
+Rea confirmed two lists of long integers in the shared state model of Hatch Sleep 6.49.1. Its getThingShadow method uses an online API. No Bluetooth-specific list request was established. Reading the JSON characteristic and checking `state.reported` for these lists is experimental. A missing list does not mean there are no presets.
+
+### Adjust an existing routine
 
 Connect first, then use the touch ring on the Rest to start or change a routine at a comfortable volume. **Adjust current routine** turns on automatically when the device explicitly reports routine playback. You can also enable it by hand when the device is silent. Brightness changes send intensity alone. Volume changes send volume alone. While adjusting, color selection omits brightness and sound selection omits volume. Neither selection includes a new routine ID or step. **My presets**, **Light only** and **All off** are separate playback commands and can interrupt a routine.
 
-**Routines heard from this Rest** appears only for positive routine IDs in explicit playback reports during this connection. Choosing an ID asks to start at step 1 and may play at the routine's own volume. Names and the full list of on-device routines are unavailable. No routine starts on connection.
+Choosing an ID asks to start at step 1 and may play at the routine's own volume. No routine starts on connection.
 
 Under **Bluetooth feedback**, tap **Refresh counts** after changing a routine. JSON replies include acknowledgments. Text counts incoming UART notifications. Playback reports count messages with recognized playback fields under `state.reported.current`. Counts reset on reconnect. Light and audio are still estimates when the device supplies no readings. No raw messages are logged. No Hatch account, internet permission, UART writes or setup commands are used by the plugin.
 

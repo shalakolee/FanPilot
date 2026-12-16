@@ -21,7 +21,46 @@ final class RestLink {
   final Map<String, BluetoothDevice> found = new LinkedHashMap<>();
   BluetoothGatt gatt;
   BluetoothGattCharacteristic feedback, tx, uart;
-  boolean adjust, skipVersions;
+  boolean adjust, skipVersions, readPending, skipInventory;
+  String inventoryStatus = "Listening for a preset list";
+
+  // Read only when the JSON characteristic advertises GATT read access.
+  // Keep this snapshot separate from the notification stream and command acknowledgments.
+  void readInventory() {
+    if (second == null || gatt == null || feedback == null || busy) return;
+    if ((feedback.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) == 0
+        || skipInventory) {
+      inventoryStatus = "Listening for a list · Direct read unavailable";
+      update.run();
+      return;
+    }
+    try {
+      if (gatt.readCharacteristic(feedback)) {
+        readPending = true;
+        inventoryStatus = "Checking for presets…";
+        waiting("Reading device presets…");
+        return;
+      }
+    } catch (RuntimeException ignored) {
+    }
+    inventoryStatus = "Read unavailable · Listening for a list";
+    update.run();
+  }
+
+  boolean snapshot(byte[] bytes) {
+    if (bytes == null || bytes.length == 0 || bytes.length > 65536) return false;
+    org.json.JSONObject obj = new Rest2().receive(bytes);
+    if (obj == null)
+      try {
+        String text = new String(bytes, StandardCharsets.UTF_8).trim();
+        if (!text.startsWith("{") || !text.endsWith("}")) return false;
+        obj = new org.json.JSONObject(text);
+      } catch (org.json.JSONException invalid) {
+        return false;
+      }
+    return reports.inventory(obj);
+  }
+
   BluetoothGattCharacteristic reading;
   String firmware, hardware;
 
@@ -158,6 +197,7 @@ final class RestLink {
   }
 
   void lost(String reason) {
+    if (readPending) skipInventory = true;
     if (uartPending) skipUart = true;
     if (reading != null) skipVersions = true;
     lastDrop = reason;
@@ -239,6 +279,7 @@ final class RestLink {
     lastDrop = "";
     skipUart = false;
     skipVersions = false;
+    skipInventory = false;
     resetLink();
   }
 
@@ -261,6 +302,8 @@ final class RestLink {
     uartCount = jsonCount = 0;
     uartPending = uartEnabled = false;
     reports = new RestReports();
+    readPending = false;
+    inventoryStatus = "Listening for a preset list";
     lastPlayback = null;
     pendingPreset = null;
     pending = null;
@@ -425,7 +468,8 @@ final class RestLink {
   void observe(org.json.JSONObject obj) {
     if (obj == null) return;
     if (trial != null) trial.observe(obj, SystemClock.elapsedRealtime());
-    if (reports.accept(obj, busy ? null : state)) {
+    boolean list = reports.inventory(obj);
+    if (reports.accept(obj, busy ? null : state) || list) {
       String mode = Rest2.playbackReport(obj);
       if (mode != null) {
         lastPlayback = mode;
@@ -524,6 +568,21 @@ final class RestLink {
           h.post(
               () -> {
                 if (g != gatt) return;
+                if (second != null && c == feedback) {
+                  if (!readPending) return;
+                  readPending = false;
+                  h.removeCallbacks(timeout);
+                  busy = false;
+                  if (status != 0 || !snapshot(v))
+                    inventoryStatus =
+                        status == 0
+                            ? "No preset list in reply · Listening"
+                            : "Read unavailable · Listening for a list";
+                  reports.flush(state);
+                  message = "Rest 2nd Gen · Connected";
+                  update.run();
+                  return;
+                }
                 if (c == reading) {
                   reading = null;
                   String rev = status == 0 ? revision(v) : null;
@@ -596,7 +655,8 @@ final class RestLink {
                 reports.flush(state);
                 busy = false;
                 message = "Rest 2nd Gen · Connected";
-                update.run();
+                if (!reports.inventorySeen || reports.listed() == 0) readInventory();
+                else update.run();
               });
         }
 
