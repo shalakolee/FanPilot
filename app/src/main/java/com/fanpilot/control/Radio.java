@@ -27,7 +27,7 @@ class Radio {
     final String target;
     final int command;
     int a, x, y;
-    boolean track = true;
+    boolean track = true, preview;
 
     Frame(String key, byte[] bytes, String target, int command) {
       this.target = target;
@@ -99,6 +99,35 @@ class Radio {
 
   void send(String key, int cmd, int a, int x, int y) {
     sendAs(key, key, cmd, a, x, y);
+  }
+
+  boolean previewIdle() {
+    return current == null && queue.isEmpty() && testResult == null && pairDone == null;
+  }
+
+  boolean preview(String id, int pass, int x, int y) {
+    if (!previewIdle()
+        || context.checkSelfPermission(permission.BLUETOOTH_ADVERTISE) != 0
+        || context.checkSelfPermission(permission.BLUETOOTH_CONNECT) != 0) return false;
+    try {
+      BluetoothAdapter adapter = context.getSystemService(BluetoothManager.class).getAdapter();
+      if (adapter == null || !adapter.isEnabled()) return false;
+      advertiser = adapter.getBluetoothLeAdvertiser();
+      if (advertiser == null) return false;
+      List<String> formats = Protocol.formats(id);
+      String format = formats.get(pass % formats.size());
+      Frame f =
+          new Frame(format, Protocol.packet(format, ++tx, rng.nextInt(65526), 33, 0, x, y), id, 33);
+      f.x = x;
+      f.y = y;
+      f.track = false;
+      f.preview = true;
+      transmit(f, f.bytes.length == 26);
+      return true;
+    } catch (Exception ignored) {
+      // A preview is optional. The final send handles permissions and errors.
+      return false;
+    }
   }
 
   boolean hasCapacity(int frames) {
@@ -221,12 +250,12 @@ class Radio {
             started(b);
             if (b.target != null && b.track) state.apply(b.target, b.command, b.a, b.x, b.y, false);
             if (pairDone != null) pairedBroadcast = true;
-            if (app != null)
+            if (!b.preview && app != null)
               app.status.setText(
                   queue.isEmpty()
                       ? "Broadcast sent  ·  No live feedback"
                       : "Sending  ·  " + queue.size() + " commands left");
-            h.postDelayed(() -> finish(this, null), 420);
+            h.postDelayed(() -> finish(this, null), b.preview ? 120 : 420);
           }
 
           public void onStartFailure(int code) {

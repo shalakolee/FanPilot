@@ -36,6 +36,7 @@ final class BrightnessDial extends View {
           Shader.TileMode.CLAMP);
   private final IntConsumer change;
   private int value, initial;
+  ToneDrag drag;
   final ControlLift lift;
   private final boolean dark;
 
@@ -143,6 +144,7 @@ final class BrightnessDial extends View {
         getParent().requestDisallowInterceptTouchEvent(true);
         break;
       case MotionEvent.ACTION_CANCEL:
+        drag.cancel();
         set(initial);
         lift.end();
         getParent().requestDisallowInterceptTouchEvent(false);
@@ -155,10 +157,11 @@ final class BrightnessDial extends View {
     }
     if (Math.hypot(x, y) > getWidth() * .21f && !(y > 0 && Math.abs(x) < 0.8 * y))
       set(percent(x, y));
+    if (e.getActionMasked() == MotionEvent.ACTION_MOVE) drag.move(value);
     if (e.getActionMasked() == MotionEvent.ACTION_UP) {
       getParent().requestDisallowInterceptTouchEvent(false);
       performClick();
-      if (initial != value) change.accept(value);
+      if (drag.finish() || initial != value) change.accept(value);
       lift.end();
     }
     return true;
@@ -166,6 +169,7 @@ final class BrightnessDial extends View {
 
   @Override
   protected void onDetachedFromWindow() {
+    drag.cancel();
     lift.stop();
     super.onDetachedFromWindow();
   }

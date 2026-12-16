@@ -11,6 +11,92 @@ import org.robolectric.annotation.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
 public class GroupTest {
+  static class DragRadio extends Radio {
+    List<String> previews = new ArrayList<>(), commits = new ArrayList<>();
+
+    DragRadio(MainActivity a) {
+      super(a);
+    }
+
+    boolean ready(boolean scan) {
+      return true;
+    }
+
+    boolean preview(String id, int pass, int x, int y) {
+      previews.add(id + "/" + x + "/" + y);
+      return true;
+    }
+
+    void send(String id, int cmd, int arg, int x, int y) {
+      assertEquals(33, cmd);
+      commits.add(id + "/" + x + "/" + y);
+    }
+  }
+
+  @Test
+  public void dragBrightnessAndReturnToStart() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    DragRadio r = new DragRadio(a);
+    a.radio = r;
+    a.prefs.edit().putInt("aBrightness", 50).putInt("aWarmth", 100).apply();
+    a.saveFixture("a", "Office");
+    BrightnessDial dial = a.dialView;
+    dial.layout(0, 0, 400, 400);
+    touch(dial, 0, 200, 30);
+    touch(dial, 2, 370, 200);
+    touch(dial, 2, 370, 200);
+    assertEquals(1, r.previews.size());
+    assertEquals("a/0/" + ToneDrag.channel(dial.displayed(), 100), r.previews.get(0));
+    assertEquals(50, a.prefs.getInt("aBrightness", 0));
+    assertTrue(r.commits.isEmpty());
+    touch(dial, 1, 198, 30);
+    assertEquals(50, dial.displayed());
+    assertEquals(Arrays.asList("a/0/128"), r.commits);
+  }
+
+  @Test
+  public void warmthPreviewsCancelAndRelease() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    DragRadio r = new DragRadio(a);
+    a.radio = r;
+    a.prefs.edit().putInt("aBrightness", 100).putInt("aWarmth", 0).apply();
+    a.saveFixture("a", "Office");
+    WarmthSlider bar = a.warmthView;
+    bar.layout(0, 0, 480, 96);
+    touch(bar, 0, 90, 48);
+    touch(bar, 2, 390, 48);
+    assertFalse(r.previews.isEmpty());
+    assertTrue(r.commits.isEmpty());
+    touch(bar, 3, 390, 48);
+    assertEquals(Arrays.asList("a/255/0"), r.commits);
+    touch(bar, 0, 90, 48);
+    touch(bar, 2, 390, 48);
+    touch(bar, 1, 479, 48);
+    assertEquals(Arrays.asList("a/255/0", "a/0/255"), r.commits);
+  }
+
+  @Test
+  public void busyPreviewsNeverQueueAndGroupGetsFinal() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    DragRadio r = new DragRadio(a);
+    a.radio = r;
+    a.names.edit().putString("a", "A").putString("b", "B").apply();
+    a.prefs.edit().putInt(MainActivity.ALL + "Warmth", 0).apply();
+    ToneDrag drag = new ToneDrag(a, MainActivity.ALL, true);
+    drag.move(20);
+    r.current = new android.bluetooth.le.AdvertiseCallback() {};
+    for (int n = 21; n < 99; n++) drag.move(n);
+    assertTrue(r.queue.isEmpty());
+    assertEquals(1, r.previews.size());
+    r.current = null;
+    drag.move(99);
+    assertEquals(2, r.previews.size());
+    assertNotEquals(r.previews.get(0).charAt(0), r.previews.get(1).charAt(0));
+    assertTrue(drag.finish());
+    a.dial(MainActivity.ALL, 100);
+    assertTrue(r.commits.containsAll(Arrays.asList("a/255/0", "b/255/0")));
+  }
+
   @Test
   public void bedtimeAcrossRooms() {
     MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();

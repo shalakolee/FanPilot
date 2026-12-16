@@ -2,7 +2,7 @@
 
 FanPilot is an open-source Android remote for compatible Bluetooth ceiling fans and lights. It supports handheld remotes, room groups, local schedules, and optional phone sync over Wi-Fi. FanPilot is licensed under [GPLv3](LICENSE).
 
-[Download FanPilot for Android](https://raw.githubusercontent.com/shalakolee/FanPilot/main/downloads/FanPilot-27.apk) · [Release notes](https://github.com/shalakolee/FanPilot/releases)
+[Download FanPilot for Android](https://raw.githubusercontent.com/shalakolee/FanPilot/main/downloads/FanPilot-28.apk) · [Release notes](https://github.com/shalakolee/FanPilot/releases)
 
 **Security notice** — A user reported “Harmful app blocked” for build 4. The cause remains unresolved. The Bluetooth changes in later builds do not resolve that warning. Keep Play Protect enabled and do not proceed past a security block.
 
@@ -25,7 +25,7 @@ Start here if your fixture works with [FanLamp Pro](https://play.google.com/stor
 
 ## Screenshots
 
-FanPilot 2.15 follows Android’s light and dark appearance automatically. These screenshots use sample rooms rendered with Robolectric on Android 14. The same remote adapts to a wider screen when you unfold the phone.
+FanPilot 2.16 follows Android’s light and dark appearance automatically. These screenshots use sample rooms rendered with Robolectric on Android 14. The same remote adapts to a wider screen when you unfold the phone.
 
 <p>
   <img src="docs/screenshots/remote.png" width="30%" alt="Room remote with glass brightness dial, white temperature and fan controls">
@@ -90,7 +90,7 @@ FanPilot 2.10 responds to changes in the measured window size as you fold, unfol
 Existing installations can update in place. Keep the app installed to retain saved rooms and local settings.
 
 * Tap the room name to switch targets. Choose **Create group**, enter a name, select fixtures and save. **All devices** appears with two or more fixtures and includes future additions. Edit or delete a saved group in House. A fixture can belong to several groups.
-* Swipe left or right across the room photo or dial center to switch rooms. Drag the illuminated arc to set brightness. Release to broadcast. Use the warmth slider for the color mix. Tap the switch for light power. Some remotes interpret both as a toggle.
+* Swipe left or right across the room photo or dial center to switch rooms. Drag the illuminated arc for brightness or the warmth slider for the color mix. FanPilot sends short Bluetooth previews as you drag and broadcasts the final setting on release. Group previews rotate through rooms. The final setting goes to every member. Smoothness depends on the phone and receiver. Tap the switch for light power. Some remotes interpret both as a toggle.
 * Hold **Relax** or **Focus** to save the current brightness and warmth and select a fan speed, stop, or leave it unchanged. Tap a scene to turn on the light and apply it. Each group and each fixture has its own scenes.
 * Select a room or group and open Settings → Room photo. Take photo opens the system camera. Confirm the shot to see the new background on Remote. Choose photo opens your existing images. Cancel keeps your previous background. Reset photo restores the default. FanPilot keeps a resized camera copy in private app storage and removes it when replaced or reset. The camera app may keep its own copy.
 * A group uses six speed steps. A three-speed fan maps steps 1–2, 3–4 and 5–6 to low, medium and high. Each receiver gets its own broadcast. Keep the app open and nearby until the queue finishes. Large groups take longer. Group settings show your last selection for that group. Individual actions or external remotes can change the actual state.

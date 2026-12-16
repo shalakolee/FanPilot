@@ -501,6 +501,7 @@ public class MainActivity extends Activity {
           new BrightnessDial(this, prefs.getInt(k + "Brightness", 85), n -> dial(k, n));
       FrameLayout.LayoutParams pos = new FrameLayout.LayoutParams(size, size, Gravity.CENTER);
       pos.topMargin = -dp(6);
+      dial.drag = new ToneDrag(this, k, true);
       dialView = dial;
       header.addView(dial, pos);
       for (boolean plus : new boolean[] {false, true}) {
@@ -964,6 +965,7 @@ public class MainActivity extends Activity {
     cycle.setMinHeight(dp(38));
     cycle.setOnClickListener(vw -> cycle(k));
     WarmthSlider bar = warmthView = new WarmthSlider(this);
+    bar.drag = new ToneDrag(this, k, false);
     bar.setMin(min);
     bar.setMax(100);
     bar.setProgress(v);
@@ -1016,12 +1018,17 @@ public class MainActivity extends Activity {
 
           public void onProgressChanged(SeekBar s, int n, boolean user) {
             t.setText(n + "%");
-            if (user && !dragging) onStopTrackingTouch(s);
+            if (user && dragging && !bar.cancelled) bar.drag.move(n);
+            else if (user && !dragging) onStopTrackingTouch(s);
           }
 
           public void onStopTrackingTouch(SeekBar s) {
             dragging = false;
-            if (bar.cancelled && bar.lift.active) return;
+            if (bar.cancelled && bar.lift.active) {
+              bar.drag.cancel();
+              return;
+            }
+            bar.drag.finish();
             if (radio.ready(false)) {
               prefs.edit().putInt(k + title, s.getProgress()).remove(k + "scene").apply();
               tone(k);
@@ -1035,8 +1042,7 @@ public class MainActivity extends Activity {
   void tone(String k) {
     int b = prefs.getInt(k + "Brightness", 85), w = prefs.getInt(k + "Warmth", 50);
     for (String id : targets(k)) {
-      radio.send(
-          id, 33, 0, Math.round(2.55f * b * (100 - w) / 100), Math.round(2.55f * b * w / 100));
+      radio.send(id, 33, 0, ToneDrag.channel(b, 100 - w), ToneDrag.channel(b, w));
       if (!id.equals(k))
         prefs
             .edit()

@@ -10,6 +10,7 @@ final class WarmthSlider extends SeekBar {
   final float dp;
   final int outline, accent;
   boolean cancelled;
+  ToneDrag drag;
 
   void follow(int from) {
     lift.follow(from, getProgress(), v -> setProgress(Math.round(v)));
@@ -64,6 +65,7 @@ final class WarmthSlider extends SeekBar {
 
   @Override
   protected void onDetachedFromWindow() {
+    if (drag != null) drag.cancel();
     lift.stop();
     super.onDetachedFromWindow();
   }
