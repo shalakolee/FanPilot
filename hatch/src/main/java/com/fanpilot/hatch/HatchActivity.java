@@ -145,7 +145,7 @@ public final class HatchActivity extends Activity {
     int gutter = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 900) / 2));
     root.setPadding(gutter, dp(12), gutter, dp(32));
     label(root, "Rest Remote", 30, INK);
-    hint(root, "v0.12  ·  Hatch Rest  ·  Local Bluetooth");
+    hint(root, "v0.13  ·  Hatch Rest  ·  Local Bluetooth");
     if (draft != null) editor();
     else restPage();
     small(root, "Back to FanPilot", this::finish);
@@ -238,6 +238,8 @@ public final class HatchActivity extends Activity {
   }
 
   RestState draft;
+  RestStep editingStep;
+  RestReports editingSession;
   int slot, lightMinutes, soundMinutes;
   String draftName;
 
@@ -322,6 +324,8 @@ public final class HatchActivity extends Activity {
   }
 
   void exitEditor() {
+    editingStep = null;
+    editingSession = null;
     draft = null;
     render();
     top();
@@ -333,8 +337,80 @@ public final class HatchActivity extends Activity {
     else super.onBackPressed();
   }
 
+  void editReported(RestStep step) {
+    editingStep = step;
+    editingSession = rest.reports;
+    draft = step.mix.state();
+    render();
+    top();
+  }
+
+  void applyReported() {
+    RestStep base = editingStep;
+    RestReports session = editingSession;
+    RestPreset edited = RestPreset.from(base.mix.name, draft);
+    RestPreset original = base.mix;
+    if (original.color == edited.color
+        && original.level == edited.level
+        && original.track == edited.track
+        && original.volume == edited.volume) {
+      Toast.makeText(this, "Change a setting first", Toast.LENGTH_SHORT).show();
+      return;
+    }
+    Runnable send =
+        () -> {
+          if (editingStep != base || !rest.editCurrent(session, base, edited)) {
+            Toast.makeText(
+                    this,
+                    "Playback changed or the reading expired. Read the Rest again.",
+                    Toast.LENGTH_LONG)
+                .show();
+            render();
+            return;
+          }
+          exitEditor();
+        };
+    if (edited.track != 0 && edited.volume > 128) {
+      new android.app.AlertDialog.Builder(this)
+          .setTitle("Apply at high volume?")
+          .setMessage("Audio may play at " + Math.round(edited.volume / 2.55f) + "%.")
+          .setPositiveButton("Apply", (d, w) -> send.run())
+          .setNegativeButton("Cancel", null)
+          .show();
+    } else send.run();
+  }
+
   void editor() {
     LinearLayout other = columns(), card = panel();
+    if (editingStep != null) {
+      section(card, "Routine " + editingStep.id + " · Step " + editingStep.step);
+      hint(card, "Last read · " + editingStep.mix.summary());
+      boolean live = rest.canEdit(editingSession, editingStep);
+      hint(
+          card,
+          live
+              ? "Apply changes to current playback only. The saved touch-ring favorite stays"
+                    + " unchanged."
+              : "This reading is no longer current. Recheck the Rest to apply changes.");
+      if (live) action(card, "Apply to playback", MINT, this::applyReported);
+      int free = RestPreset.freeSlot(mixes());
+      if (free >= 0)
+        action(
+            card,
+            "Edit a phone copy",
+            CHIP,
+            () -> {
+              RestPreset copy = RestPreset.from(editingStep.mix.name, draft);
+              editingStep = null;
+              editingSession = null;
+              editMix(free, copy);
+            });
+      else hint(card, "No free phone preset slots.");
+      small(card, "Cancel", this::exitEditor);
+      panelParent = other;
+      controls(panel(), draft, true);
+      return;
+    }
     section(card, "Edit preset");
     hint(card, "Changes stay on this phone until you tap the saved preset.");
     EditText name = new EditText(this);
@@ -440,6 +516,13 @@ public final class HatchActivity extends Activity {
           && !rest.skipInventory
           && (rest.feedback.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) != 0)
         small(card, "Read preset list", rest::readInventory);
+      if (rest.reports.inventorySeen || !rest.reports.routines.isEmpty()) {
+        hint(
+            card,
+            "Settings received for "
+                + rest.reports.snapshots.size()
+                + " routines · IDs alone contain no light or sound settings.");
+      }
       if (!rest.reports.routines.isEmpty()) {
         hint(card, "Pin a routine to keep its ID on this phone. Earlier pins may be out of date.");
         for (long id : rest.reports.routines) {
@@ -479,6 +562,16 @@ public final class HatchActivity extends Activity {
                     }
                   })
               .setEnabled(!rest.busy);
+          RestStep step = session.snapshots.get(id);
+          if (step != null) {
+            hint(card, "Last step " + step.step + " · " + step.mix.summary());
+            action(
+                    card,
+                    rest.canEdit(session, step) ? "Edit current playback" : "View last settings",
+                    CHIP,
+                    () -> editReported(step))
+                .setEnabled(!rest.busy);
+          }
         }
       }
     }

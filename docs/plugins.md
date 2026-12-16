@@ -9,17 +9,29 @@ Install FanPilot Lab on Android 12 or later. Its package and settings are separa
 3. On HBREST2, check **On this Rest** for routine IDs after connecting. No touch ring interaction is needed for this check. Start at low volume before choosing a sound. See the [feature checklist and sound test](rest-features.md).
 4. Use **Manage in Android** to remove the plugin. It owns its Bluetooth connection and requests no internet permission or Hatch login.
 
-### Check for saved routines (Rest Remote 0.11)
+### Check for saved routines (Rest Remote 0.13)
 
 Connect and leave the touch ring alone. The plugin listens for lists in Bluetooth reports and attempts one read if the Rest advertises read support on its JSON channel. **Read preset list** repeats that check when available. No command starts or changes playback during discovery.
 
-**On this Rest** shows the number of unique IDs received in the lists. Ring entries follow the order of `button0`, saved entries are additional IDs in `srIds`, and observed entries come from active playback. The plugin does not know names, steps, schedules or whether every preset was included. If the Rest sends no list, the plugin says so and keeps listening. It clears unpinned IDs on disconnect.
+**On this Rest** shows the number of unique IDs received in the lists. Ring entries follow the order of `button0`, saved entries are additional IDs in `srIds`, and observed entries come from active playback. The list alone does not supply names, step definitions, schedules or a completeness guarantee. If the Rest sends no list, the plugin says so and keeps listening. It clears unpinned IDs on disconnect.
 
 Use **Pin** beside a reported routine to keep its numeric ID on this phone. **Unpin** forgets the shortcut. Entries marked **Pinned earlier** have not been reported during this connection. They may be stale and never count toward the current list. Shortcuts are keyed by a hash of the Rest’s Bluetooth address. A changed address can hide earlier pins. Starting a routine always asks for confirmation. Pinning does not change the Rest.
 
 Direct reads can also update playback details even when no list is present. The plugin reassembles compact JSON text split across UART notifications, discarding partial messages on disconnect or after a three-second gap. Only reported state contributes to routine discovery. A text message cannot acknowledge a pending write.
 
 Rea confirmed two lists of long integers in the shared state model of Hatch Sleep 6.49.1. Its getThingShadow method uses an online API. Rea also traced the BLE JSON command builder to the TXCommand enumeration. Its seven entries cover Wi-Fi, registration and reboot. None requests a preset list. Other firmware paths remain possible. Reading the JSON characteristic and checking `state.reported` for these lists is experimental. A missing list does not mean there are no presets.
+
+### Read and edit an active step
+
+Under **On this Rest**, check for **Edit current playback**. It appears only when a single device report identifies the active routine, step, RGB, intensity, a recognized track and volume. A paused, muted or separate white-channel mix cannot be reproduced by this editor. IDs alone are insufficient. The plugin keeps the latest complete reading per routine for up to 32 routines during this connection.
+
+* **Apply to playback** requests changes to the current light or sound settings over Bluetooth. It leaves out the routine ID, step, schedule and timers. Check the device after applying. A later step or restart may restore the original mix.
+* **Edit a phone copy** opens a local draft of the light and sound settings in an available slot. Save it to reuse the mix. This does not copy the schedule or timers.
+* **View last settings** shows a previous reading. A change to the reported playback, disconnect or two minutes without a fresh complete reading blocks applying the old settings.
+
+#### Why permanent touch-ring editing is unavailable
+
+Rea and DEX inspection of Hatch Sleep 6.49.1 traced GetTouchRingRoutines to ScheduledRoutinesRepositoryImpl. Its refresh path uses RoutineService.fetchScheduledRoutinesByType and fetchScheduledRoutine. Create, update and reorder use the online routine service, with a separate data-version confirmation path. The Bluetooth command set examined did not expose equivalent storage operations. The plugin never sends speculative writes to button0 or srIds. An acknowledgment of a playback request does not establish that a favorite was saved.
 
 ### Adjust an existing routine
 

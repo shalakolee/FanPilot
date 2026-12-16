@@ -805,4 +805,96 @@ public class RestTest {
     assertEquals(Integer.valueOf(0xff0000), colors.get(1));
     assertEquals(2, colors.size());
   }
+
+  private JSONObject playingStep() throws Exception {
+    return new JSONObject()
+        .put("playing", "routine")
+        .put("srId", 71)
+        .put("step", 2)
+        .put("color", Rest2.color(0xffaa55, 48))
+        .put("sound", new JSONObject().put("v", 26 * 257).put("id", 10139));
+  }
+
+  @Test
+  public void snapshotsRequireCoherentDeviceReadings() throws Exception {
+    RestReports r = new RestReports();
+    assertFalse(
+        r.accept(
+            new JSONObject().put("state", new JSONObject().put("current", playingStep())), null));
+    assertNull(r.active);
+    JSONObject missing = playingStep();
+    missing.getJSONObject("color").remove("i");
+    r.accept(report(missing), new RestState());
+    assertTrue(r.snapshots.isEmpty());
+    r.accept(report(playingStep()), new RestState());
+    RestStep s = r.active;
+    assertEquals(2, s.step);
+    assertEquals(71L, s.id);
+    assertEquals(7, s.mix.track);
+    assertEquals(26, s.mix.volume);
+    assertEquals(48, s.mix.level);
+    assertEquals(0xffaa55, s.mix.color);
+    r.accept(report(new JSONObject().put("sound", new JSONObject().put("v", 0))), null);
+    assertNull(r.active);
+    assertSame(s, r.snapshots.get(71L));
+    JSONObject unknown = playingStep();
+    unknown.getJSONObject("sound").put("id", 7777);
+    r.accept(report(unknown), null);
+    assertNull(r.active);
+    r.accept(report(playingStep().put("paused", true)), null);
+    assertNull(r.active);
+  }
+
+  @Test
+  public void editsOnlyChangeRequestedChannels() throws Exception {
+    RestStep s = RestStep.read(playingStep(), 71);
+    RestState draft = s.mix.state();
+    draft.volume = 15;
+    JSONObject c =
+        s.changes(RestPreset.from("Copy", draft), true)
+            .getJSONObject("state")
+            .getJSONObject("current");
+    assertEquals(1, c.length());
+    assertEquals(1, c.getJSONObject("sound").length());
+    assertEquals(15 * 257, c.getJSONObject("sound").getInt("v"));
+    draft.level = 100;
+    draft.track = 10145;
+    c =
+        s.changes(RestPreset.from("Copy", draft), false)
+            .getJSONObject("state")
+            .getJSONObject("current");
+    assertEquals(2, c.length());
+    assertEquals(1, c.getJSONObject("color").length());
+    assertEquals(10145, c.getJSONObject("sound").getInt("id"));
+    for (String k : new String[] {"url", "until", "duration"})
+      assertFalse(c.getJSONObject("sound").has(k));
+    assertThrows(IllegalArgumentException.class, () -> s.changes(s.mix, true));
+  }
+
+  @Test
+  public void editingCannotReplayAfterRoutineChangesOrDisconnects() throws Exception {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    RestLink l = a.rest;
+    l.connect(device());
+    l.busy = false;
+    l.second = new Rest2();
+    l.state = new RestState();
+    l.observe(report(playingStep()));
+    RestReports session = l.reports;
+    RestStep base = session.active;
+    assertTrue(l.canEdit(session, base));
+    a.editReported(base);
+    a.set("sound", 10145);
+    assertEquals(7, l.state.track);
+    assertEquals(10145, a.draft.track);
+    RestPreset edited = RestPreset.from("Edited", a.draft);
+    l.observe(report(playingStep().put("step", 3)));
+    assertFalse(l.editCurrent(session, base, edited));
+    assertTrue(l.writes.isEmpty());
+    l.observe(report(playingStep()));
+    l.close();
+    assertTrue(l.reports.snapshots.isEmpty());
+    assertFalse(l.editCurrent(session, base, edited));
+    assertNull(l.pending);
+  }
 }

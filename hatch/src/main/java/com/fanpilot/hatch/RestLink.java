@@ -130,7 +130,8 @@ final class RestLink {
         state.change(pending, pendingValue);
         if (adjust && "color".equals(pending)) state.level = level;
       }
-      if (pendingPreset != null || "power".equals(pending)) adjust = false;
+      if ("liveEdit".equals(pending)) adjust = true;
+      else if (pendingPreset != null || "power".equals(pending)) adjust = false;
       if (trial != null && trial.markedOff) state.lightWentOut();
       message = "Rest acknowledged · Check the device";
     } else if (result == null) {
@@ -416,6 +417,27 @@ final class RestLink {
     if (second != null && reports.routines.contains(id)) send("routine", 0, null, id);
   }
 
+  boolean canEdit(RestReports session, RestStep base) {
+    return reports == session
+        && base != null
+        && base.same(reports.active)
+        && SystemClock.elapsedRealtime() - reports.active.received < 120000
+        && !busy
+        && gatt != null
+        && second != null
+        && state != null;
+  }
+
+  boolean editCurrent(RestReports session, RestStep base, RestPreset edit) {
+    if (!canEdit(session, base)) return false;
+    if (edit.color == base.mix.color
+        && edit.level == base.mix.level
+        && edit.track == base.mix.track
+        && edit.volume == base.mix.volume) return false;
+    send("liveEdit", 0, edit, 0);
+    return true;
+  }
+
   private void send(String control, int value, RestPreset preset, long routineId) {
     if (busy || state == null || gatt == null) return;
     boolean lightOnly = second != null && "power".equals(control) && value == 1;
@@ -426,11 +448,14 @@ final class RestLink {
       try {
         writes.addAll(
             Rest2.packets(
-                routineId > 0
-                    ? reports.play(routineId)
-                    : preset == null
-                        ? Rest2.change(state, control, value, adjust, app.audioLinks())
-                        : preset.request(app.audioLinks())));
+                "liveEdit".equals(control)
+                    ? reports.active.changes(preset, app.audioLinks())
+                    : routineId > 0
+                        ? reports.play(routineId)
+                        : preset == null
+                            ? Rest2.change(state, control, value, adjust, app.audioLinks())
+                            : preset.request(app.audioLinks())));
+        reports.active = null;
         pendingPreset = preset;
         pending = control;
         pendingValue = value;

@@ -100,6 +100,19 @@ final class RestReports {
     return ids.size();
   }
 
+  RestStep active;
+  final LinkedHashMap<Long, RestStep> snapshots = new LinkedHashMap<>();
+
+  void inspect(JSONObject current) {
+    RestStep incoming = RestStep.read(current, routine);
+    if (incoming != null) {
+      if (snapshots.size() >= 32 && !snapshots.containsKey(routine))
+        snapshots.remove(snapshots.keySet().iterator().next());
+      snapshots.put(routine, incoming);
+    }
+    active = incoming;
+  }
+
   String mode;
   long routine;
   private final Map<String, Integer> deferred = new HashMap<>();
@@ -125,6 +138,7 @@ final class RestReports {
     String playing = current.optString("playing");
     boolean hasMode =
         "routine".equals(playing) || "remote".equals(playing) || "none".equals(playing);
+    if (current.has("srId") || current.has("step") || current.has("playing")) active = null;
     if (!hasMode && !(current.opt("paused") instanceof Boolean) && sound == null && light == null)
       return false;
     if (hasMode) {
@@ -143,6 +157,7 @@ final class RestReports {
       }
       deferred.put("playing", "none".equals(mode) ? 0 : 1);
     }
+    inspect(current);
     for (String key : new String[] {"i", "r", "g", "b"}) capture(light, key, 65535);
     capture(sound, "v", 65535);
     capture(sound, "id", Integer.MAX_VALUE);
