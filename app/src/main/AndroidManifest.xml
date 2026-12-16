@@ -9,7 +9,7 @@
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
- <application android:theme="@style/FanPilot" android:allowBackup="false" android:label="FanPilot" android:icon="@drawable/icon">
+ <application android:theme="@style/FanPilot" android:allowBackup="false" android:label="FanPilot" android:icon="@drawable/icon" android:roundIcon="@drawable/icon">
  <activity android:name=".MainActivity" android:exported="true">
  <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
  </activity>

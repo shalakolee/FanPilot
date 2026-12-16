@@ -12,6 +12,19 @@ import org.robolectric.annotation.*;
 @Config(sdk = 34)
 public class GroupTest {
   @Test
+  public void launcherIconHasThemedLayer() {
+    android.app.Application app = RuntimeEnvironment.getApplication();
+    android.graphics.drawable.Drawable logo =
+        app.getApplicationInfo().loadIcon(app.getPackageManager());
+    assertTrue(logo instanceof android.graphics.drawable.AdaptiveIconDrawable);
+    android.graphics.drawable.AdaptiveIconDrawable adaptive =
+        (android.graphics.drawable.AdaptiveIconDrawable) logo;
+    assertNotNull(adaptive.getBackground());
+    assertNotNull(adaptive.getForeground());
+    assertNotNull(adaptive.getMonochrome());
+  }
+
+  @Test
   @Config(qualifiers = "w600dp-h760dp-xhdpi")
   public void extraControlsScrollWithoutMovingRoom() {
     MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();

@@ -1,8 +1,8 @@
-# FanPilot
+# <img src="docs/icon.png" width="48" alt=""> FanPilot
 
 FanPilot is an open-source Android remote for compatible Bluetooth ceiling fans and lights. It supports handheld remotes, room groups, local schedules, and optional phone sync over Wi-Fi. FanPilot is licensed under [GPLv3](LICENSE).
 
-[Download FanPilot for Android](https://raw.githubusercontent.com/shalakolee/FanPilot/main/downloads/FanPilot-25.apk) · [Release notes](https://github.com/shalakolee/FanPilot/releases)
+[Download FanPilot for Android](https://raw.githubusercontent.com/shalakolee/FanPilot/main/downloads/FanPilot-26.apk) · [Release notes](https://github.com/shalakolee/FanPilot/releases)
 
 **Security notice** — A user reported “Harmful app blocked” for build 4. The cause remains unresolved. The Bluetooth changes in later builds do not resolve that warning. Keep Play Protect enabled and do not proceed past a security block.
 
@@ -23,7 +23,7 @@ Start here if your fixture works with [FanLamp Pro](https://play.google.com/stor
 
 ## Screenshots
 
-FanPilot 2.13 follows Android’s light and dark appearance automatically. These screenshots use sample rooms rendered with Robolectric on Android 14. The same remote adapts to a wider screen when you unfold the phone.
+FanPilot 2.14 follows Android’s light and dark appearance automatically. These screenshots use sample rooms rendered with Robolectric on Android 14. The same remote adapts to a wider screen when you unfold the phone.
 
 <p>
   <img src="docs/screenshots/remote.png" width="30%" alt="Room remote with glass brightness dial, white temperature and fan controls">

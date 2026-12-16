@@ -1,0 +1,6 @@
+<!-- Center the dial inside the 66 dp safe circle of a 108 dp adaptive icon. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="19.5%" android:insetRight="16.5%"
+    android:insetTop="17.5%" android:insetBottom="18.5%">
+    <bitmap android:src="@drawable/glass_fan" android:gravity="fill" android:filter="true"/>
+</inset>

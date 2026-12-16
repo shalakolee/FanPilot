@@ -473,7 +473,9 @@ public class MainActivity extends Activity {
     brand.setCompoundDrawablePadding(dp(8));
     brand.setSingleLine();
     brand.setEllipsize(android.text.TextUtils.TruncateAt.END);
-    brand.setCompoundDrawables(icon("fan", 24, Color.WHITE), null, null, null);
+    Drawable logo = getDrawable(res("icon"));
+    logo.setBounds(0, 0, dp(32), dp(32));
+    brand.setCompoundDrawables(logo, null, null, null);
     brand.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
     if (!empty) {
       TextView link =
