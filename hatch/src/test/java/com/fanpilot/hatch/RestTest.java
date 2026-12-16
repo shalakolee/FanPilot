@@ -671,4 +671,75 @@ public class RestTest {
     assertTrue(a.rest.writes.isEmpty());
     prefs.edit().clear().commit();
   }
+
+  @Test
+  public void fragmentedReportsDoNotAcknowledgeOrCrossSessions() throws Exception {
+    RestLink l = Robolectric.buildActivity(HatchActivity.class).setup().get().rest;
+    l.state = new RestState();
+    l.pending = "volume";
+    JSONObject packet =
+        deviceList(new JSONObject().put("srIds", new org.json.JSONArray("[57]")))
+            .put("note", "☀ } \" {")
+            .put("result", "OK");
+    byte[] bytes = packet.toString().getBytes("UTF-8");
+    for (byte b : bytes) l.receiveText(new byte[] {b});
+    assertEquals(Collections.singleton(57L), l.reports.routines);
+    assertEquals("volume", l.pending);
+    l.receiveText(Arrays.copyOf(bytes, 12));
+    l.close();
+    l.receiveText(Arrays.copyOfRange(bytes, 12, bytes.length));
+    assertTrue(l.reports.routines.isEmpty());
+  }
+
+  @Test
+  public void staleAndExcessivelyNestedTextIsDiscarded() throws Exception {
+    RestText stream = new RestText();
+    List<JSONObject> messages = new ArrayList<>();
+    stream.feed("{".getBytes(), 0, messages::add);
+    stream.feed("}".getBytes(), 4000, messages::add);
+    stream.feed(
+        (new String(new char[65]).replace((char) 0, '{') + "{}\n").getBytes(), 4010, messages::add);
+    assertTrue(messages.isEmpty());
+    stream.feed("{}{}\r\n{}".getBytes(), 4020, messages::add);
+    assertEquals(3, messages.size());
+  }
+
+  @Test
+  public void snapshotCanReportPlaybackWithoutInventory() throws Exception {
+    RestLink l = Robolectric.buildActivity(HatchActivity.class).setup().get().rest;
+    l.state = new RestState();
+    assertFalse(
+        l.snapshot(
+            report(new JSONObject().put("playing", "routine").put("srId", 89))
+                .toString()
+                .getBytes("UTF-8")));
+    assertTrue(l.adjust);
+    assertEquals(89, l.reports.routine);
+    assertFalse(l.reports.inventorySeen);
+    assertTrue(l.writes.isEmpty());
+  }
+
+  @Test
+  public void pinsAreExplicitDeviceScopedAndRemovable() throws Exception {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    android.content.SharedPreferences prefs = a.getSharedPreferences("testPins", 0);
+    prefs.edit().clear().commit();
+    RestReports r = new RestReports();
+    r.loadPins(prefs, "A");
+    r.inventory(deviceList(new JSONObject().put("button0", new org.json.JSONArray("[99,123]"))));
+    r.togglePin(99);
+    r.togglePin(100);
+    RestReports next = new RestReports();
+    next.loadPins(prefs, "B");
+    assertTrue(next.routines.isEmpty());
+    next.loadPins(prefs, "A");
+    assertEquals(Collections.singleton(99L), next.routines);
+    assertEquals(0, next.listed());
+    assertFalse(next.inventorySeen);
+    assertTrue(next.label(99).contains("earlier"));
+    next.togglePin(99);
+    assertThrows(IllegalArgumentException.class, () -> next.play(99));
+    assertTrue(prefs.getAll().isEmpty());
+    assertTrue(a.rest.writes.isEmpty());
+  }
 }

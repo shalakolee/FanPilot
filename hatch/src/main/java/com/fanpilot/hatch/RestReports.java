@@ -9,6 +9,42 @@ final class RestReports {
   private final Set<Long> ring = new LinkedHashSet<>(),
       saved = new LinkedHashSet<>(),
       heard = new LinkedHashSet<>();
+  final Set<Long> pins = new LinkedHashSet<>();
+  private android.content.SharedPreferences prefs;
+  private String key;
+
+  void loadPins(android.content.SharedPreferences store, String address) {
+    prefs = store;
+    try {
+      key =
+          android.util.Base64.encodeToString(
+              java.security.MessageDigest.getInstance("SHA-256")
+                  .digest(address.getBytes(java.nio.charset.StandardCharsets.US_ASCII)),
+              android.util.Base64.NO_WRAP);
+    } catch (java.security.NoSuchAlgorithmException impossible) {
+      throw new AssertionError(impossible);
+    }
+    pins.clear();
+    for (String value : store.getStringSet(key, Collections.emptySet())) {
+      try {
+        long id = Long.parseLong(value);
+        if (id > 0) pins.add(id);
+      } catch (NumberFormatException ignored) {
+      }
+    }
+    rebuild();
+  }
+
+  void togglePin(long id) {
+    if (prefs == null || !routines.contains(id)) return;
+    if (!pins.remove(id)) pins.add(id);
+    Set<String> values = new LinkedHashSet<>();
+    for (long n : pins) values.add(Long.toString(n));
+    if (values.isEmpty()) prefs.edit().remove(key).apply();
+    else prefs.edit().putStringSet(key, values).apply();
+    rebuild();
+  }
+
   boolean inventorySeen;
   int count;
 
@@ -32,7 +68,9 @@ final class RestReports {
       pos++;
       if (n == id) return "Ring " + pos + " · Routine " + id;
     }
-    return (saved.contains(id) ? "Saved" : "Observed") + " · Routine " + id;
+    return (saved.contains(id) ? "Saved" : heard.contains(id) ? "Observed" : "Pinned earlier")
+        + " · Routine "
+        + id;
   }
 
   private void rebuild() {
@@ -40,6 +78,7 @@ final class RestReports {
     routines.addAll(ring);
     routines.addAll(saved);
     routines.addAll(heard);
+    routines.addAll(pins);
   }
 
   boolean inventory(JSONObject message) {

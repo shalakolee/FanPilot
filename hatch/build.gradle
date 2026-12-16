@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
  namespace 'com.fanpilot.hatch'
  compileSdk 35
- defaultConfig { applicationId 'com.fanpilot.hatch'; minSdk 31; targetSdk 35; versionCode 10; versionName "0.10-preview" }
+ defaultConfig { applicationId 'com.fanpilot.hatch'; minSdk 31; targetSdk 35; versionCode 11; versionName "0.11-preview" }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
  testOptions.unitTests.includeAndroidResources = true
 }

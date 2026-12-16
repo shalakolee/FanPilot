@@ -58,7 +58,7 @@ final class RestLink {
       } catch (org.json.JSONException invalid) {
         return false;
       }
-    return reports.inventory(obj);
+    return observe(obj);
   }
 
   BluetoothGattCharacteristic reading;
@@ -91,6 +91,7 @@ final class RestLink {
   }
 
   boolean uartEnabled, uartPending, skipUart;
+  RestText textStream = new RestText();
   int uartCount, jsonCount;
   RestReports reports = new RestReports();
 
@@ -299,6 +300,7 @@ final class RestLink {
     reading = null;
     firmware = hardware = null;
     uart = null;
+    textStream = new RestText();
     uartCount = jsonCount = 0;
     uartPending = uartEnabled = false;
     reports = new RestReports();
@@ -456,17 +458,11 @@ final class RestLink {
   void receiveText(byte[] data) {
     if (data.length == 0 || data.length > 4096) return;
     uartCount++;
-    String line = new String(data, StandardCharsets.UTF_8).trim();
-    if (line.startsWith("{") && line.endsWith("}")) {
-      try {
-        observe(new org.json.JSONObject(line));
-      } catch (org.json.JSONException ignored) {
-      }
-    }
+    textStream.feed(data, SystemClock.elapsedRealtime(), this::observe);
   }
 
-  void observe(org.json.JSONObject obj) {
-    if (obj == null) return;
+  boolean observe(org.json.JSONObject obj) {
+    if (obj == null) return false;
     if (trial != null) trial.observe(obj, SystemClock.elapsedRealtime());
     boolean list = reports.inventory(obj);
     if (reports.accept(obj, busy ? null : state) || list) {
@@ -483,6 +479,7 @@ final class RestLink {
       }
       if (!busy && app.draft == null) update.run();
     }
+    return list;
   }
 
   void receiveJson(byte[] packet) {
@@ -609,6 +606,9 @@ final class RestLink {
                     return;
                   }
                   second = new Rest2();
+                  if (target != null)
+                    reports.loadPins(
+                        app.getSharedPreferences("routinePins", 0), target.getAddress());
                   prepare(g, false);
                   return;
                 }

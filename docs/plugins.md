@@ -9,13 +9,17 @@ Install FanPilot Lab on Android 12 or later. Its package and settings are separa
 3. On HBREST2, check **On this Rest** for routine IDs after connecting. No touch ring interaction is needed for this check. Start at low volume before choosing a sound. Sound selection uses tracks stored on the device.
 4. Use **Manage in Android** to remove the plugin. It owns its Bluetooth connection and requests no internet permission or Hatch login.
 
-### Check for saved routines (Rest Remote 0.9)
+### Check for saved routines (Rest Remote 0.11)
 
 Connect and leave the touch ring alone. The plugin listens for lists in Bluetooth reports and attempts one read if the Rest advertises read support on its JSON channel. **Read preset list** repeats that check when available. No command starts or changes playback during discovery.
 
-**On this Rest** shows the number of unique IDs received in the lists. Ring entries follow the order of `button0`, saved entries are additional IDs in `srIds`, and observed entries come from active playback. The plugin does not know names, steps, schedules or whether every preset was included. If the Rest sends no list, the plugin says so and keeps listening. It clears IDs on disconnect.
+**On this Rest** shows the number of unique IDs received in the lists. Ring entries follow the order of `button0`, saved entries are additional IDs in `srIds`, and observed entries come from active playback. The plugin does not know names, steps, schedules or whether every preset was included. If the Rest sends no list, the plugin says so and keeps listening. It clears unpinned IDs on disconnect.
 
-Rea confirmed two lists of long integers in the shared state model of Hatch Sleep 6.49.1. Its getThingShadow method uses an online API. No Bluetooth-specific list request was established. Reading the JSON characteristic and checking `state.reported` for these lists is experimental. A missing list does not mean there are no presets.
+Use **Pin** beside a reported routine to keep its numeric ID on this phone. **Unpin** forgets the shortcut. Entries marked **Pinned earlier** have not been reported during this connection. They may be stale and never count toward the current list. Shortcuts are keyed by a hash of the Rest’s Bluetooth address. A changed address can hide earlier pins. Starting a routine always asks for confirmation. Pinning does not change the Rest.
+
+Direct reads can also update playback details even when no list is present. The plugin reassembles compact JSON text split across UART notifications, discarding partial messages on disconnect or after a three-second gap. Only reported state contributes to routine discovery. A text message cannot acknowledge a pending write.
+
+Rea confirmed two lists of long integers in the shared state model of Hatch Sleep 6.49.1. Its getThingShadow method uses an online API. Rea also traced the BLE JSON command builder to the TXCommand enumeration. Its seven entries cover Wi-Fi, registration and reboot. None requests a preset list. Other firmware paths remain possible. Reading the JSON characteristic and checking `state.reported` for these lists is experimental. A missing list does not mean there are no presets.
 
 ### Adjust an existing routine
 
@@ -27,7 +31,7 @@ Under **Bluetooth feedback**, tap **Refresh counts** after changing a routine. J
 
 ### Presets for Rest 2nd Gen
 
-Rest Remote 0.10 supports up to 12 local presets and preserves earlier mixes. **Warm rain** requests amber light at 19% and rain at 10% volume. **Night light** requests amber at 7% and silence. Edit either or choose **Create from current settings**. Review the sliders before saving because they may reflect estimates. An unrecognized track starts as Silence in the editor. Save stores the name, color, brightness, sound and volume on this phone. Tap a preset to send it to the connected Rest. Applying a mix may interrupt an active routine. The preset name stays on the phone. Local presets do not change the Hatch touch ring or import its favorites.
+Rest Remote supports up to 12 local presets and preserves earlier mixes. **Warm rain** requests amber light at 19% and rain at 10% volume. **Night light** requests amber at 7% and silence. Edit either or choose **Create from current settings**. Review the sliders before saving because they may reflect estimates. An unrecognized track starts as Silence in the editor. Save stores the name, color, brightness, sound and volume on this phone. Tap a preset to send it to the connected Rest. Applying a mix may interrupt an active routine. The preset name stays on the phone. Local presets do not change the Hatch touch ring or import its favorites.
 
 **Custom color** opens red, green and blue sliders. In the editor they update your draft. On the main remote, tap **Apply color** to transmit the new color.
 
@@ -44,7 +48,7 @@ Rea 7.1.0 with JADX 0.8.0 was used for static inspection of Hatch Sleep 6.49.1 (
 | Stop | Clears light channels and supplies explicit sound and color states with zero durations | All off requests stopped playback with black, silence and cleared timers. |
 | Pause and resume | Uses separate requests and tracks local playback position and pause state | Displays a reported pause flag if received. Sending pause or seek over Bluetooth remains unverified. |
 | Timers | Sound and color models each carry `until` and `duration` | Presets can request independent durations. Support over Bluetooth is experimental. |
-| Start a routine | Selects routine playback with a routine ID and step | Only IDs reported during the connection are offered for playback. |
+| Start a routine | Selects routine playback with a routine ID and step | Playback is limited to reported IDs and IDs previously pinned for this Bluetooth address. |
 | Manual playback | Can supply color and sound together with remote mode, zero routine ID and zero step | Preset playback sends these fields together over the existing experimental Bluetooth transport. |
 | Adjust light or sound | Includes dedicated adjustments as well as playback requests | Separate controls remain available. A preset sends both settings in one request. |
 

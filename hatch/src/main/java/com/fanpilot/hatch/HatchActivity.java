@@ -145,7 +145,7 @@ public final class HatchActivity extends Activity {
     int gutter = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 900) / 2));
     root.setPadding(gutter, dp(12), gutter, dp(32));
     label(root, "Rest Remote", 30, INK);
-    hint(root, "v0.10  ·  Hatch Rest  ·  Local Bluetooth");
+    hint(root, "v0.11  ·  Hatch Rest  ·  Local Bluetooth");
     if (draft != null) editor();
     else restPage();
     small(root, "Back to FanPilot", this::finish);
@@ -441,9 +441,13 @@ public final class HatchActivity extends Activity {
           && (rest.feedback.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) != 0)
         small(card, "Read preset list", rest::readInventory);
       if (!rest.reports.routines.isEmpty()) {
-        for (long id : rest.reports.routines)
-          action(
-                  card,
+        hint(card, "Pin a routine to keep its ID on this phone. Earlier pins may be out of date.");
+        for (long id : rest.reports.routines) {
+          LinearLayout row = box(card, true);
+          RestReports session = rest.reports;
+          TextView play =
+              action(
+                  row,
                   rest.reports.label(id),
                   CHIP,
                   () -> {
@@ -460,8 +464,22 @@ public final class HatchActivity extends Activity {
                             })
                         .setNegativeButton("Cancel", null)
                         .show();
+                  });
+          ((LinearLayout.LayoutParams) play.getLayoutParams()).weight = 3;
+          play.setEnabled(!rest.busy);
+          boolean pinned = session.pins.contains(id);
+          action(
+                  row,
+                  pinned ? "Unpin" : "Pin",
+                  pinned ? MINT : CHIP,
+                  () -> {
+                    if (session == rest.reports) {
+                      session.togglePin(id);
+                      render();
+                    }
                   })
               .setEnabled(!rest.busy);
+        }
       }
     }
     if (s != null && rest.lastPlayback != null) hint(card, rest.lastPlayback);
