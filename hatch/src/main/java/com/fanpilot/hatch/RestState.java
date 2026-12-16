@@ -68,6 +68,7 @@ final class RestState {
   }
 
   String command(String control, int n) {
+    if (control.equals("timed") && n == 48) return "SCFFAA5530";
     if (control.equals("color") && n >= 0 && n <= 0xffffff)
       return String.format(Locale.ROOT, "SC%06X%02X", n, level);
     if (n < 0 || n > 255) throw new IllegalArgumentException();

@@ -200,9 +200,9 @@ final class RestLink {
 
   void write(String control, int value) {
     if (busy || state == null || gatt == null) return;
+    trial = "timed".equals(control) ? new LightTrial(SystemClock.elapsedRealtime()) : null;
     if (second != null) {
       try {
-        trial = "timed".equals(control) ? new LightTrial(SystemClock.elapsedRealtime()) : null;
         writes.addAll(Rest2.packets(Rest2.change(state, control, value)));
         pending = control;
         pendingValue = value;
@@ -313,6 +313,16 @@ final class RestLink {
                 }
                 h.removeCallbacksAndMessages(null);
                 state = result;
+                if (trial != null) {
+                  trial.replies++;
+                  trial.result = "Original protocol";
+                  trial.last =
+                      "Read at "
+                          + trial.seconds(SystemClock.elapsedRealtime())
+                          + "s · brightness "
+                          + Math.round(result.level / 2.55f)
+                          + "%";
+                }
                 busy = false;
                 message = "Connected · Last reading from Rest";
                 update.run();

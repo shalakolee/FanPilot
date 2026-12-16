@@ -118,7 +118,7 @@ public final class HatchActivity extends Activity {
     int gutter = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 900) / 2));
     root.setPadding(gutter, dp(12), gutter, dp(32));
     label(root, "Rest Remote", 30, INK);
-    hint(root, "Hatch Rest  ·  Local Bluetooth");
+    hint(root, "v0.4  ·  Hatch Rest  ·  Local Bluetooth");
     restPage();
     small(root, "Back to FanPilot", this::finish);
   }
@@ -217,6 +217,32 @@ public final class HatchActivity extends Activity {
       report = label(card, "", 15, INK);
       tick.run();
     }
+    if (rest.trial == null || !rest.trial.ended.isEmpty()) {
+      TextView test = action(card, "Test light for 2 minutes", MINT, () -> set("timed", 48));
+      test.setTag(test.getText().toString());
+      test.setEnabled(s != null && !rest.busy);
+      if (!test.isEnabled()) test.setAlpha(0.65f);
+      if (s == null) hint(card, "Connect to your Rest to enable the test.");
+      else
+        hint(
+            card,
+            rest.second != null
+                ? "Rest 2nd Gen · Requests 120 seconds of warm light."
+                : "Original protocol · Watches warm light for 2 minutes. No automatic shutoff.");
+    } else {
+      action(
+          card,
+          "Light went out",
+          CHIP,
+          () -> {
+            LightTrial t = rest.trial;
+            if (t == null) return;
+            t.ended = "Off at " + t.seconds(android.os.SystemClock.elapsedRealtime()) + "s";
+            if (rest.second == null && !rest.busy) rest.read();
+            else render();
+          });
+      hint(card, "Tap when the light goes out. Other controls end the test.");
+    }
     if (rest.gatt == null) {
       a.hint(
           card,
@@ -268,22 +294,6 @@ public final class HatchActivity extends Activity {
         action(power, "Soft light", GOLD, () -> set("color", 0xffaa55));
         action(power, "All off", CHIP, () -> set(c, 0));
         if (rest.busy) disable(power);
-        if (rest.trial == null || !rest.trial.ended.isEmpty()) {
-          TextView test = action(card, "Test light for 2 minutes", CHIP, () -> set("timed", 48));
-          test.setEnabled(!rest.busy);
-        } else {
-          action(
-              card,
-              "Light went out",
-              CHIP,
-              () -> {
-                LightTrial t = rest.trial;
-                if (t == null) return;
-                t.ended = "Off at " + t.seconds(android.os.SystemClock.elapsedRealtime()) + "s";
-                render();
-              });
-          hint(card, "Tap when the light goes out. Other controls end the test.");
-        }
       } else if (c.equals("power"))
         a.action(
             card,

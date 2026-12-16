@@ -13,6 +13,25 @@ import org.robolectric.annotation.*;
 @Config(sdk = 34)
 public class RestTest {
   @Test
+  public void testButtonVisibleBeforeConnectionAndOnBothProtocols() {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    String name = "Test light for 2 minutes";
+    android.view.View button = a.root.findViewWithTag(name);
+    assertNotNull(button);
+    assertTrue(button.isShown());
+    assertFalse(button.isEnabled());
+    a.rest.state = new RestState();
+    for (Rest2 protocol : new Rest2[] {null, new Rest2()}) {
+      a.rest.second = protocol;
+      a.render();
+      button = a.root.findViewWithTag(name);
+      assertTrue(button.isShown());
+      assertTrue(button.isEnabled());
+    }
+    assertEquals("SCFFAA5530", a.rest.state.command("timed", 48));
+  }
+
+  @Test
   public void trialClockRunsBeyondTenSecondsWithoutWrites() {
     HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
     a.rest.trial = new LightTrial(android.os.SystemClock.elapsedRealtime());
