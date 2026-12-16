@@ -9,6 +9,21 @@ Install FanPilot Lab on Android 12 or later. Its package and settings are separa
 3. On HBREST2, check **On this Rest** for routine IDs after connecting. No touch ring interaction is needed for this check. Start at low volume before choosing a sound. See the [feature checklist and sound test](rest-features.md).
 4. Use **Manage in Android** to remove the plugin. It owns its Bluetooth connection and requests no internet permission or Hatch login.
 
+### Can Rest Remote control an HBREST2 directly over home Wi-Fi?
+
+No account-free local Wi-Fi control path was identified in Hatch Sleep 6.49.1 (Android build 10141). Rest Remote 0.15 uses Bluetooth for commands. The Rest itself may still use Wi-Fi for audio downloads. The phone plugin requests only Bluetooth scan and connect permissions.
+
+Rea and DEX inspection found the following paths.
+
+| Operation | Evidence |
+| --- | --- |
+| Send device state | `IoTDeviceManagerImpl.writeShadowSuspend` queues the device state for the outbound shadow observer. The app constructs AWS IoT shadow update topics and handles accepted and delta messages. |
+| Connect and publish | `RHBAWSIoTClient` connects the AWS IoT MQTT manager using a Cognito credentials provider. Its `publishStringTo` path sends through that manager. |
+| Discover local controls | No Android NSD, mDNS, SSDP or typical local service identifiers were found for Rest control in the five DEX files. UDP use included SIP audio monitoring and ExoPlayer media. Neither establishes a light or routine control interface. |
+| Work offline | [Hatch's Rest 2nd Gen offline guide](https://help.hatch.co/hc/en-us/articles/26824119041303) describes switching to Bluetooth when the Rest loses Wi-Fi. It lists routine editing and creation as unavailable offline. |
+
+This was a static review of the Android app. No physical Rest or home network was available for verification. The review cannot rule out an undocumented interface on a specific firmware version. Adding a Wi-Fi transport requires evidence of a local command protocol and a way to verify the selected device. If a future transport loses its connection after a write, avoid automatically replaying the command over Bluetooth when delivery is uncertain.
+
 ### Check for saved routines (Rest Remote 0.15)
 
 Connect and leave the touch ring alone. The plugin listens for lists in Bluetooth reports and attempts one read if the Rest advertises read support on its JSON channel. **Read preset list** repeats that check when available. No command starts or changes playback during discovery.
