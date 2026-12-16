@@ -11,7 +11,7 @@ Install FanPilot Lab on Android 12 or later. Its package and settings are separa
 
 ### Can Rest Remote control an HBREST2 directly over home Wi-Fi?
 
-No account-free local Wi-Fi control path was identified in Hatch Sleep 6.49.1 (Android build 10141). Rest Remote 0.15 uses Bluetooth for commands. The Rest itself may still use Wi-Fi for audio downloads. The phone plugin requests only Bluetooth scan and connect permissions.
+No account-free local Wi-Fi control path was identified in Hatch Sleep 6.49.1 (Android build 10141). Rest Remote 0.16 uses Bluetooth for commands. The Rest itself may still use Wi-Fi for audio downloads. In addition to Bluetooth scan and connect permissions, the plugin declares a connected-device foreground service and notification permission. It has no internet permission.
 
 Rea and DEX inspection found the following paths.
 
@@ -24,7 +24,7 @@ Rea and DEX inspection found the following paths.
 
 This was a static review of the Android app. No physical Rest or home network was available for verification. The review cannot rule out an undocumented interface on a specific firmware version. Adding a Wi-Fi transport requires evidence of a local command protocol and a way to verify the selected device. If a future transport loses its connection after a write, avoid automatically replaying the command over Bluetooth when delivery is uncertain.
 
-### Check for saved routines (Rest Remote 0.15)
+### Check for saved routines (Rest Remote 0.16)
 
 Connect and leave the touch ring alone. The plugin listens for lists in Bluetooth reports and attempts one read if the Rest advertises read support on its JSON channel. **Read preset list** repeats that check when available. No command starts or changes playback during discovery.
 
@@ -96,13 +96,19 @@ The comparison used the shared IoT device manager (methods B, F, L and C0 in cla
 
 ### Bluetooth recovery
 
-Rest Remote 0.15 keeps an established Rest 2nd Gen connection for up to 15 minutes when you switch apps or lock your phone. The original Rest and unfinished connection attempts keep the one-minute limit. Android or the Rest can still end the link sooner. There is no background service. After release the plugin retries the selected Rest when you return to the same session. Back and Disconnect end the session.
+**Reconnect on return** is optional for Rest 2nd Gen. Connect once, then turn it on near the top of the remote. Allow notifications to see the shortcut and Disconnect action. You can leave the plugin or lock your phone. A foreground service keeps the Bluetooth session active, which can use extra battery. It does not use GPS, geofencing or Wi-Fi.
+
+If you leave Bluetooth range, the plugin releases the broken connection, discards pending commands and asks Android to wait for that same Bluetooth device using BLE autoConnect. The wait has no 15-minute cutoff. Once the Rest is reachable again, the plugin checks its services, model and notifications before enabling controls. If Android reports another connection failure, the plugin backs off for a minute. It never sends a light or sound command to keep a connection alive.
+
+**Disconnect** in the app or notification stops the service and cancels the wait. Turning off **Reconnect on return** while connected switches back to normal behavior. The service does not restart after a reboot or process kill. Reconnection depends on Android and the Rest accepting Bluetooth connections. A changed Bluetooth address or a closed pairing window may still require manual discovery.
+
+With the option off, Rest Remote keeps an established Rest 2nd Gen connection for up to 15 minutes when you switch apps or lock your phone. The original Rest and unfinished connection attempts keep the one-minute limit. Android or the Rest can still end the link sooner. After release the plugin retries the selected Rest when you return to the same session. Back and Disconnect end the session.
 
 After the first successful Rest 2nd Gen connection, **Reconnect** tries the last verified Bluetooth address directly when you tap it. The address stays in the plugin’s private storage. **Forget shortcut** removes it without deleting presets or pins. Reconnect verifies the model again and does not replay commands. If the address changes or the Rest stops accepting connections, try **Find nearby Rest**.
 
 [Hatch’s discovery guide](https://help.hatch.co/hc/en-us/articles/43404560784151) says holding the two-arrow button underneath Rest 2nd Gen for two seconds makes it accessible over Bluetooth. The clock briefly reads ON. [Hatch’s offline guide](https://help.hatch.co/hc/en-us/articles/26824119041303) describes automatic Bluetooth fallback when Wi-Fi drops. Rest Remote uses Bluetooth even when Wi-Fi works. The connection code inspected with Rea did not establish a way to reopen a closed Bluetooth window from the phone.
 
-While visible, the plugin retries a dropped connection or timeout up to three times after 1.5, 3 and 6 seconds. A stable 30-second connection resets that limit. **Cancel reconnect** stops retries. Pending commands are discarded. Check the physical device before repeating a change. If drops continue, note the displayed Bluetooth status and whether the light changed at the same time.
+With the option off and the app visible, the plugin retries a dropped connection or timeout up to three times after 1.5, 3 and 6 seconds. A stable 30-second connection resets that limit. **Cancel reconnect** stops retries. Pending commands are discarded. Check the physical device before repeating a change. If drops continue, note the displayed Bluetooth status and whether the light changed at the same time.
 
 ### If the light goes out early
 

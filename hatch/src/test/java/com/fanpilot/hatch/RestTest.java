@@ -1007,4 +1007,93 @@ public class RestTest {
     b.rest.forget();
     assertNull(l.lastAddress());
   }
+
+  private RestLink returnLink(HatchActivity a) {
+    RestLink link = a.rest;
+    link.connect(device());
+    link.h.removeCallbacks(link.timeout);
+    link.second = new Rest2();
+    link.state = new RestState();
+    link.busy = false;
+    link.ready();
+    RestSession.enable(link);
+    assertSame(link, RestSession.current);
+    return link;
+  }
+
+  @Test
+  public void leavingForHoursWaitsForSameRestWithoutReplaying() {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    RestLink link = returnLink(a);
+    try {
+      android.bluetooth.BluetoothGatt original = link.gatt;
+      link.pause();
+      advance(16 * 60000);
+      assertSame(original, link.gatt);
+      link.pending = "sound";
+      link.writes.add(new byte[] {1});
+      link.callbacks.onConnectionStateChange(original, 8, 0);
+      advance(1600);
+      assertTrue(link.awaitingRange);
+      assertNotNull(link.gatt);
+      android.bluetooth.BluetoothGatt waiting = link.gatt;
+      assertNotSame(original, waiting);
+      advance(3 * 60 * 60000);
+      assertSame(waiting, link.gatt);
+      assertEquals(device(), link.target);
+      assertFalse(link.h.hasCallbacks(link.timeout));
+      assertNull(link.pending);
+      assertTrue(link.writes.isEmpty());
+      link.callbacks.onConnectionStateChange(original, 0, 2);
+      advance(10);
+      assertTrue(link.awaitingRange);
+      link.callbacks.onConnectionStateChange(waiting, 0, 2);
+      advance(10);
+      assertFalse(link.awaitingRange);
+      assertNull(link.state);
+      assertTrue(link.writes.isEmpty());
+    } finally {
+      link.close();
+    }
+    assertNull(RestSession.current);
+  }
+
+  @Test
+  public void reopeningSharesConnectionAndNotificationStopsIt() {
+    org.robolectric.android.controller.ActivityController<HatchActivity> c =
+        Robolectric.buildActivity(HatchActivity.class).setup();
+    RestLink link = returnLink(c.get());
+    try {
+      android.bluetooth.BluetoothGatt original = link.gatt;
+      RestSession svc = Robolectric.buildService(RestSession.class).create().get();
+      svc.onStartCommand(new android.content.Intent(), 0, 1);
+      assertSame(link, RestSession.current);
+      c.get().finish();
+      c.pause().stop().destroy();
+      assertNull(link.screen);
+      assertSame(original, link.gatt);
+      HatchActivity b = Robolectric.buildActivity(HatchActivity.class).setup().get();
+      assertSame(link, b.rest);
+      assertSame(original, b.rest.gatt);
+      link.lost("out of range");
+      svc.onStartCommand(new android.content.Intent("com.fanpilot.hatch.DISCONNECT"), 0, 2);
+      advance(90000);
+      assertNull(link.target);
+      assertNull(link.gatt);
+      assertNull(RestSession.current);
+    } finally {
+      link.close();
+    }
+  }
+
+  @Test
+  public void returnModeRequiresConnectedSecondGen() {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    RestSession.enable(a.rest);
+    assertNull(RestSession.current);
+    a.rest.connect(device());
+    RestSession.enable(a.rest);
+    assertNull(RestSession.current);
+    a.rest.close();
+  }
 }

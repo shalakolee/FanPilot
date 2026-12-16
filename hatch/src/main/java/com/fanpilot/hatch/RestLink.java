@@ -15,8 +15,22 @@ final class RestLink {
       CONTROL = uuid("02240001"),
       FEEDBACK = uuid("02260002"),
       TX = uuid("02240002");
-  final HatchActivity app;
-  final Runnable update;
+  final android.content.Context app;
+  HatchActivity screen;
+  BluetoothLeScanner scanner;
+
+  boolean staying() {
+    return RestSession.current == this;
+  }
+
+  void refresh() {
+    if (visible && screen != null) screen.render();
+  }
+
+  private boolean audioLinks() {
+    return app.getSharedPreferences("localMixes", 0).getBoolean("audioLinks", true);
+  }
+
   final Handler h = new Handler(Looper.getMainLooper());
   final Map<String, BluetoothDevice> found = new LinkedHashMap<>();
   BluetoothGatt gatt;
@@ -31,7 +45,7 @@ final class RestLink {
     if ((feedback.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) == 0
         || skipInventory) {
       inventoryStatus = "Listening for a list · Direct read unavailable";
-      update.run();
+      refresh();
       return;
     }
     try {
@@ -44,13 +58,13 @@ final class RestLink {
     } catch (RuntimeException ignored) {
     }
     inventoryStatus = "Read unavailable · Listening for a list";
-    update.run();
+    refresh();
   }
 
   int directReads, unparsedReads;
 
   String presetReport() {
-    return "Rest Remote 0.15 · Preset check\n" + presetCounts();
+    return "Rest Remote 0.16 · Preset check\n" + presetCounts();
   }
 
   String presetCounts() {
@@ -188,26 +202,29 @@ final class RestLink {
     pendingPreset = null;
     pending = null;
     busy = false;
-    update.run();
+    refresh();
   }
 
   final Runnable timeout = () -> lost("Bluetooth timed out");
   final Handler lifecycle = new Handler(Looper.getMainLooper());
   BluetoothDevice target;
-  boolean visible, retrying;
+  boolean visible, retrying, awaitingRange;
   int retries;
   String lastDrop = "";
   final Runnable stable = () -> retries = 0;
   final Runnable retry =
       () -> {
-        if (visible && target != null && retrying) {
-          retries++;
-          open();
+        if ((visible || staying()) && target != null && retrying) {
+          if (staying()) waitForRange();
+          else {
+            retries++;
+            open();
+          }
         }
       };
   final Runnable release =
       () -> {
-        if (!visible && target != null) {
+        if (!visible && !staying() && target != null) {
           resetLink();
           retrying = true;
           message = "Paused while away";
@@ -217,7 +234,7 @@ final class RestLink {
   void resume() {
     visible = true;
     lifecycle.removeCallbacks(release);
-    if (retrying && target != null && gatt == null) {
+    if (!staying() && retrying && target != null && gatt == null) {
       lifecycle.removeCallbacks(retry);
       open();
     }
@@ -225,6 +242,7 @@ final class RestLink {
 
   void pause() {
     visible = false;
+    if (staying()) return;
     lifecycle.removeCallbacks(retry);
     if (scan != null) {
       stopScan();
@@ -249,7 +267,7 @@ final class RestLink {
 
   void forget() {
     remembered().edit().remove("address").apply();
-    update.run();
+    refresh();
   }
 
   void ready() {
@@ -264,7 +282,13 @@ final class RestLink {
     if (reading != null) skipVersions = true;
     lastDrop = reason;
     resetLink();
-    if (target == null || retries >= 3) {
+    if (staying() && target != null) {
+      retrying = true;
+      message = "Waiting for Rest to come back in range…";
+      lifecycle.postDelayed(retry, retries == 0 ? 1500 : 60000);
+      retries = 1;
+    } else if (target == null || retries >= 3) {
+      RestSession.disable(this);
       target = null;
       message = reason + " · Scan again";
     } else {
@@ -272,7 +296,7 @@ final class RestLink {
       message = reason + " · Reconnecting " + (retries + 1) + "/3";
       if (visible) lifecycle.postDelayed(retry, 1500L << retries);
     }
-    update.run();
+    refresh();
   }
 
   void nextPart() {
@@ -320,21 +344,21 @@ final class RestLink {
 
   String message = "Find your Rest nearby";
 
-  RestLink(HatchActivity app, Runnable update) {
-    this.app = app;
-    this.update = update;
+  RestLink(HatchActivity app) {
+    this.app = app.getApplicationContext();
   }
 
   void stopScan() {
     if (scan != null)
       try {
-        app.scanner.stopScan(scan);
+        scanner.stopScan(scan);
       } catch (RuntimeException ignored) {
       }
     scan = null;
   }
 
   void close() {
+    RestSession.disable(this);
     lifecycle.removeCallbacksAndMessages(null);
     target = null;
     retries = 0;
@@ -349,6 +373,7 @@ final class RestLink {
     lifecycle.removeCallbacks(stable);
     lifecycle.removeCallbacks(retry);
     retrying = false;
+    awaitingRange = false;
     if (trial != null && trial.ended.isEmpty())
       trial.ended = "Link closed at " + trial.seconds(SystemClock.elapsedRealtime()) + "s";
     h.removeCallbacksAndMessages(null);
@@ -388,7 +413,7 @@ final class RestLink {
   void error(String msg) {
     close();
     message = msg;
-    update.run();
+    refresh();
   }
 
   void scan() {
@@ -398,7 +423,7 @@ final class RestLink {
           public void onScanResult(int type, ScanResult r) {
             if (scan != this) return;
             BluetoothDevice d = r.getDevice();
-            if (found.put(d.getAddress(), d) == null) update.run();
+            if (found.put(d.getAddress(), d) == null) refresh();
           }
 
           public void onScanFailed(int code) {
@@ -407,7 +432,7 @@ final class RestLink {
         };
     try {
       message = "Looking for a Rest…";
-      app.scanner.startScan(
+      scanner.startScan(
           Arrays.asList(
               new ScanFilter.Builder().setServiceUuid(new ParcelUuid(Rest2.SERVICE)).build(),
               new ScanFilter.Builder().setManufacturerData(1076, new byte[0]).build(),
@@ -421,10 +446,10 @@ final class RestLink {
                 found.isEmpty()
                     ? "No Rest found. Check that your Rest is available over Bluetooth."
                     : "Select your device.";
-            update.run();
+            refresh();
           },
           12000);
-      update.run();
+      refresh();
     } catch (RuntimeException e) {
       error("Could not scan. Check Nearby devices permission.");
     }
@@ -435,7 +460,7 @@ final class RestLink {
     busy = true;
     h.removeCallbacks(timeout);
     h.postDelayed(timeout, 12000);
-    update.run();
+    refresh();
   }
 
   void connect(BluetoothDevice d) {
@@ -443,6 +468,24 @@ final class RestLink {
     trial = null;
     target = d;
     open();
+  }
+
+  void waitForRange() {
+    if (!staying() || target == null || gatt != null) return;
+    retrying = false;
+    awaitingRange = true;
+    busy = true;
+    message = "Waiting for Rest to come back in range…";
+    try {
+      // Android autoConnect waits for this peripheral. No operation timeout until connected.
+      gatt = target.connectGatt(app, true, callbacks, BluetoothDevice.TRANSPORT_LE);
+      if (gatt == null) lost("Could not wait for Rest");
+      else refresh();
+    } catch (SecurityException denied) {
+      error("Allow Nearby devices and reconnect.");
+    } catch (RuntimeException unavailable) {
+      lost("Bluetooth unavailable");
+    }
   }
 
   void open() {
@@ -510,12 +553,12 @@ final class RestLink {
         writes.addAll(
             Rest2.packets(
                 "liveEdit".equals(control)
-                    ? reports.active.changes(preset, app.audioLinks())
+                    ? reports.active.changes(preset, audioLinks())
                     : routineId > 0
                         ? reports.play(routineId)
                         : preset == null
-                            ? Rest2.change(state, control, value, adjust, app.audioLinks())
-                            : preset.request(app.audioLinks())));
+                            ? Rest2.change(state, control, value, adjust, audioLinks())
+                            : preset.request(audioLinks())));
         reports.active = null;
         pendingPreset = preset;
         pending = control;
@@ -563,7 +606,7 @@ final class RestLink {
         if ("routine".equals(playing) || "remote".equals(playing) || "none".equals(playing))
           adjust = "routine".equals(playing);
       }
-      if (!busy && app.draft == null) update.run();
+      if (!busy && screen != null && screen.draft == null) refresh();
     }
     return list;
   }
@@ -589,6 +632,10 @@ final class RestLink {
                   return;
                 }
                 try {
+                  if (awaitingRange) {
+                    awaitingRange = false;
+                    waiting("Rest is nearby · Checking device…");
+                  }
                   if (!g.discoverServices()) lost("Could not check services");
                 } catch (RuntimeException e) {
                   error("Bluetooth unavailable.");
@@ -669,7 +716,7 @@ final class RestLink {
                             : "Read unavailable · Listening for a list";
                   reports.flush(state);
                   message = "Rest 2nd Gen · Connected";
-                  update.run();
+                  refresh();
                   return;
                 }
                 if (c == reading) {
@@ -718,7 +765,7 @@ final class RestLink {
                 }
                 busy = false;
                 message = "Connected · Last reading from Rest";
-                update.run();
+                refresh();
               });
         }
 
@@ -748,7 +795,7 @@ final class RestLink {
                 busy = false;
                 message = "Rest 2nd Gen · Connected";
                 if (!reports.inventorySeen || reports.listed() == 0) readInventory();
-                else update.run();
+                else refresh();
               });
         }
 

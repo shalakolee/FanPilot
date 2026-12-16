@@ -2,7 +2,6 @@ package com.fanpilot.hatch;
 
 import android.app.Activity;
 import android.bluetooth.*;
-import android.bluetooth.le.BluetoothLeScanner;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.*;
@@ -15,7 +14,7 @@ import java.util.*;
 public final class HatchActivity extends Activity {
   final HatchActivity a = this;
   RestLink rest;
-  BluetoothLeScanner scanner;
+
   boolean wide;
   LinearLayout root, panelParent;
   int INK = 0xfff6fbfa,
@@ -54,14 +53,9 @@ public final class HatchActivity extends Activity {
     setContentView(scroll);
     if (BG == 0xffeff5f4 && getWindow().getInsetsController() != null)
       getWindow().getInsetsController().setSystemBarsAppearance(24, 24);
-    rest =
-        new RestLink(
-            this,
-            () -> {
-              if (rest.visible) render();
-            });
+    rest = RestSession.current != null ? RestSession.current : new RestLink(this);
     BluetoothDevice previous = (BluetoothDevice) getLastNonConfigurationInstance();
-    if (previous != null) {
+    if (previous != null && !rest.staying()) {
       rest.target = previous;
       rest.retrying = true;
     }
@@ -69,26 +63,51 @@ public final class HatchActivity extends Activity {
 
   public void onStart() {
     super.onStart();
+    if (RestSession.current != null && rest != RestSession.current) {
+      rest.close();
+      rest = RestSession.current;
+      draft = null;
+      editingStep = null;
+      editingSession = null;
+    }
+    rest.screen = this;
     rest.resume();
     render();
   }
 
   public void onStop() {
     root.removeCallbacks(tick);
-    if (isFinishing()) rest.close();
-    else rest.pause();
+    if (rest.screen == this) {
+      rest.screen = null;
+      if (isFinishing() && !rest.staying()) rest.close();
+      else rest.pause();
+    }
     super.onStop();
   }
 
   @Override
   public Object onRetainNonConfigurationInstance() {
-    return rest.target;
+    return rest.staying() ? null : rest.target;
   }
 
   @Override
   public void onDestroy() {
-    rest.close();
+    if (rest.screen == this) rest.screen = null;
+    if (rest.screen == null && !rest.staying()) rest.close();
     super.onDestroy();
+  }
+
+  void toggleReturn() {
+    if (rest.staying()) {
+      RestSession.disable(rest);
+      render();
+      return;
+    }
+    RestSession.enable(rest);
+    if (rest.staying()
+        && android.os.Build.VERSION.SDK_INT >= 33
+        && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != 0)
+      requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS}, 12);
   }
 
   void reconnect() {
@@ -120,8 +139,8 @@ public final class HatchActivity extends Activity {
     }
     try {
       BluetoothAdapter adapter = getSystemService(BluetoothManager.class).getAdapter();
-      scanner = adapter == null ? null : adapter.getBluetoothLeScanner();
-      if (scanner == null) {
+      rest.scanner = adapter == null ? null : adapter.getBluetoothLeScanner();
+      if (rest.scanner == null) {
         rest.error("Turn on Bluetooth and retry.");
         return;
       }
@@ -133,6 +152,7 @@ public final class HatchActivity extends Activity {
 
   public void onRequestPermissionsResult(int request, String[] p, int[] results) {
     super.onRequestPermissionsResult(request, p, results);
+    if (request == 12) return;
     if (request == 11) {
       if (results.length == 1 && results[0] == 0) reconnect();
       else rest.error("Allow Nearby devices to reconnect.");
@@ -169,7 +189,7 @@ public final class HatchActivity extends Activity {
     int gutter = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 900) / 2));
     root.setPadding(gutter, dp(12), gutter, dp(32));
     label(root, "Rest Remote", 30, INK);
-    hint(root, "v0.15  ·  Hatch Rest  ·  Local Bluetooth");
+    hint(root, "v0.16  ·  Hatch Rest  ·  Local Bluetooth");
     if (draft != null) editor();
     else restPage();
     small(root, "Back to FanPilot", this::finish);
@@ -519,6 +539,14 @@ public final class HatchActivity extends Activity {
         rest.state != null && rest.trial != null && rest.trial.markedOff
             ? "Light marked off"
             : rest.message);
+    if (rest.staying() && (rest.retrying || rest.awaitingRange)) {
+      hint(
+          card,
+          "Android will try the same Rest when it becomes available. If you’re nearby and it stays"
+              + " here, hold the two-arrow button for 2 seconds.");
+      disconnectRow(card);
+      return;
+    }
     if (rest.retrying) {
       action(
           card,
@@ -531,6 +559,18 @@ public final class HatchActivity extends Activity {
       return;
     }
     if (s != null && rest.second != null) {
+      action(
+              card,
+              rest.staying() ? "Reconnect on return · On" : "Reconnect on return · Off",
+              rest.staying() ? MINT : CHIP,
+              this::toggleReturn)
+          .setEnabled(!rest.busy);
+      hint(
+          card,
+          rest.staying()
+              ? "Bluetooth stays active after you leave. Disconnect to stop."
+              : "Keep the link in the background and reconnect when you come home. Uses extra"
+                    + " battery.");
       TextView source =
           action(
               card,
@@ -708,7 +748,7 @@ public final class HatchActivity extends Activity {
             Toast.makeText(this, "Report copied", Toast.LENGTH_SHORT).show();
           });
     }
-    if (gen2)
+    if (gen2 && !rest.staying())
       hint(
           tools,
           "Switch apps or lock your phone to keep this connection for up to 15 minutes. Back and"

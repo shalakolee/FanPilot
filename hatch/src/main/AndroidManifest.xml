@@ -1,7 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
  <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
  <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
+ <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
  <application android:theme="@android:style/Theme.Material.NoActionBar" android:label="Rest Remote" android:allowBackup="false" android:icon="@drawable/rest">
+  <service android:name="com.fanpilot.hatch.RestSession" android:foregroundServiceType="connectedDevice" android:exported="false"/>
   <activity android:name="com.fanpilot.hatch.HatchActivity" android:exported="true">
    <intent-filter>
     <action android:name="com.fanpilot.plugin.OPEN"/>
