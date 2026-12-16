@@ -63,6 +63,7 @@ public final class HatchActivity extends Activity {
   }
 
   public void onStop() {
+    root.removeCallbacks(tick);
     rest.close();
     super.onStop();
   }
@@ -94,7 +95,23 @@ public final class HatchActivity extends Activity {
     else rest.error("Allow Nearby devices to find your Rest.");
   }
 
+  TextView report;
+  final Runnable tick =
+      new Runnable() {
+        public void run() {
+          LightTrial t = rest.trial;
+          if (t == null || report == null) return;
+          long now = android.os.SystemClock.elapsedRealtime();
+          if (t.ended.isEmpty() && t.seconds(now) >= 125) t.ended = "Observation finished";
+          report.setText(t.summary(now));
+          report.setKeepScreenOn(t.ended.isEmpty());
+          if (t.ended.isEmpty()) root.postDelayed(this, 500);
+        }
+      };
+
   void render() {
+    root.removeCallbacks(tick);
+    report = null;
     wide = getResources().getConfiguration().screenWidthDp >= 640;
     root.removeAllViews();
     panelParent = root;
@@ -196,6 +213,10 @@ public final class HatchActivity extends Activity {
     LinearLayout other = a.columns(), card = a.panel();
     RestState s = rest.state;
     a.section(card, rest.message);
+    if (rest.trial != null) {
+      report = label(card, "", 15, INK);
+      tick.run();
+    }
     if (rest.gatt == null) {
       a.hint(
           card,
@@ -247,6 +268,22 @@ public final class HatchActivity extends Activity {
         action(power, "Soft light", GOLD, () -> set("color", 0xffaa55));
         action(power, "All off", CHIP, () -> set(c, 0));
         if (rest.busy) disable(power);
+        if (rest.trial == null || !rest.trial.ended.isEmpty()) {
+          TextView test = action(card, "Test light for 2 minutes", CHIP, () -> set("timed", 48));
+          test.setEnabled(!rest.busy);
+        } else {
+          action(
+              card,
+              "Light went out",
+              CHIP,
+              () -> {
+                LightTrial t = rest.trial;
+                if (t == null) return;
+                t.ended = "Off at " + t.seconds(android.os.SystemClock.elapsedRealtime()) + "s";
+                render();
+              });
+          hint(card, "Tap when the light goes out. Other controls end the test.");
+        }
       } else if (c.equals("power"))
         a.action(
             card,

@@ -13,6 +13,54 @@ import org.robolectric.annotation.*;
 @Config(sdk = 34)
 public class RestTest {
   @Test
+  public void trialClockRunsBeyondTenSecondsWithoutWrites() {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    a.rest.trial = new LightTrial(android.os.SystemClock.elapsedRealtime());
+    a.render();
+    assertTrue(a.report.getKeepScreenOn());
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(15, java.util.concurrent.TimeUnit.SECONDS);
+    assertTrue(a.report.getText().toString().contains("15s elapsed"));
+    assertTrue(a.rest.writes.isEmpty());
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(111, java.util.concurrent.TimeUnit.SECONDS);
+    assertFalse(a.report.getKeepScreenOn());
+    assertTrue(a.rest.writes.isEmpty());
+  }
+
+  @Test
+  public void timedTrialLeavesAudioAlone() throws Exception {
+    RestState s = new RestState();
+    s.on = true;
+    s.track = 7;
+    JSONObject current =
+        Rest2.change(s, "timed", 48).getJSONObject("state").getJSONObject("current");
+    assertEquals(1, current.length());
+    JSONObject color = current.getJSONObject("color");
+    assertEquals(120, color.getInt("duration"));
+    assertEquals("duration", color.getString("until"));
+    assertEquals(48 * 257, color.getInt("i"));
+    s.change("timed", 48);
+    assertEquals(7, s.track);
+    assertEquals(48, s.level);
+    assertEquals(0xffaa55, s.color);
+    assertFalse(Rest2.change(s, "power", 0).toString().contains("duration"));
+  }
+
+  @Test
+  public void lateLightReportHasTimingAndNoRawData() throws Exception {
+    LightTrial trial = new LightTrial(3000);
+    trial.observe(new JSONObject().put("result", "OK"), 3100);
+    JSONObject current =
+        new JSONObject().put("color", new JSONObject().put("i", 0).put("duration", 10));
+    trial.observe(new JSONObject().put("current", current).put("name", "private"), 13500);
+    String summary = trial.summary(14000);
+    assertTrue(summary.contains("Reply at 10s"));
+    assertTrue(summary.contains("brightness 0%"));
+    assertTrue(summary.contains("duration 10s"));
+    assertFalse(summary.contains("private"));
+    assertEquals(2, trial.replies);
+  }
+
+  @Test
   public void lightTimerIsIndependentOfAudio() throws Exception {
     RestState s = new RestState();
     s.color = 0xffaa55;

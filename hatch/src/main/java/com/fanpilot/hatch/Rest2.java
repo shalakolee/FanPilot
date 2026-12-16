@@ -28,13 +28,14 @@ final class Rest2 {
   }
 
   static JSONObject color(int rgb, int level) throws JSONException {
-    JSONObject channels = new JSONObject()
-        .put("id", level == 0 ? 9998 : 9999)
-        .put("r", ((rgb >> 16) & 255) * 257)
-        .put("g", ((rgb >> 8) & 255) * 257)
-        .put("b", (rgb & 255) * 257)
-        .put("w", 0)
-        .put("i", level * 257);
+    JSONObject channels =
+        new JSONObject()
+            .put("id", level == 0 ? 9998 : 9999)
+            .put("r", ((rgb >> 16) & 255) * 257)
+            .put("g", ((rgb >> 8) & 255) * 257)
+            .put("b", (rgb & 255) * 257)
+            .put("w", 0)
+            .put("i", level * 257);
     // ShadowColor has its own timer, independent of ShadowSound.
     if (level > 0) channels.put("until", "indefinite");
     return channels;
@@ -56,6 +57,12 @@ final class Rest2 {
               .put("paused", false)
               .put("color", color(0xffaa55, 48))
               .put("sound", new JSONObject().put("id", 19998));
+        break;
+      case "timed":
+        if (value != 48) throw new IllegalArgumentException();
+        current.put("color", color(0xffaa55, value).put("until", "duration").put("duration", 120));
+        if (!state.on)
+          current.put("playing", "remote").put("paused", false).put("step", 0).put("srId", 0);
         break;
       case "color":
       case "light":

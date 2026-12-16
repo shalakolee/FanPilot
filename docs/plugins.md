@@ -9,6 +9,12 @@ Install FanPilot Lab on Android 12 or later. Its package and settings are separa
 3. On HBREST2, try **Soft light** first. Check that it stays lit for at least two minutes. Rest Remote 0.2 requests indefinite light duration independently of sound. It sends no periodic commands. Start at low volume before choosing a sound. Sound selection uses tracks stored on the device.
 4. Use **Manage in Android** to remove the plugin. It owns its Bluetooth connection and requests no internet permission or Hatch login.
 
+### If the light goes out early
+
+In Rest Remote 0.3 select **Test light for 2 minutes** on HBREST2. This sends a single warm light request at 19% brightness with an explicit 120-second duration. It leaves the sound fields alone. Keep Rest Remote open and tap **Light went out** when it goes dark. The app keeps the screen awake during observation for up to 125 seconds. Changing another setting ends the observation.
+
+The report shows elapsed time, acknowledgments and any light values seen in Bluetooth replies. Replies can include unrelated notifications or echoes. They do not prove the lamp changed. The test does not automatically turn the light off, so use **All off** afterward if needed. This also stops audio.
+
 **Hardware status** — HBREST2 support is experimental. The plugin sends Bluetooth writes directly. Its command format is inferred and has not been verified on a physical HBREST2. Firmware may require prior setup or authorization. Sliders start at defaults. Acknowledgment does not prove a setting changed. A timeout keeps the previous estimate. Original Rest uses a separate protocol with status reads.
 
 If discovery fails, move closer and disconnect other Bluetooth clients. An already provisioned Rest may need to be offline for Bluetooth mode. If convenient, temporarily pause Wi-Fi for just that Rest at the router, retry, then restore access. Avoid a factory reset. [Hatch describes offline use and initial setup here](https://help.hatch.co/hc/en-us/articles/26824119041303).

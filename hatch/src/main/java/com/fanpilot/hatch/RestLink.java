@@ -26,6 +26,7 @@ final class RestLink {
   boolean busy;
   Rest2 second;
   final ArrayDeque<byte[]> writes = new ArrayDeque<>();
+  LightTrial trial;
   String pending;
   int pendingValue;
   boolean sentLast;
@@ -44,6 +45,11 @@ final class RestLink {
     } else {
       message = "Rest declined this request";
     }
+    if (trial != null && "timed".equals(pending))
+      trial.result =
+          result == null
+              ? "No acknowledgment"
+              : "OK".equalsIgnoreCase(result) ? "Acknowledged" : "Declined";
     pending = null;
     busy = false;
     update.run();
@@ -94,6 +100,8 @@ final class RestLink {
   }
 
   void close() {
+    if (trial != null && trial.ended.isEmpty())
+      trial.ended = "Link closed at " + trial.seconds(SystemClock.elapsedRealtime()) + "s";
     h.removeCallbacksAndMessages(null);
     stopScan();
     found.clear();
@@ -170,6 +178,7 @@ final class RestLink {
 
   void connect(BluetoothDevice d) {
     close();
+    trial = null;
     waiting("Connecting and checking device…");
     try {
       gatt = d.connectGatt(app, false, callbacks, BluetoothDevice.TRANSPORT_LE);
@@ -193,6 +202,7 @@ final class RestLink {
     if (busy || state == null || gatt == null) return;
     if (second != null) {
       try {
+        trial = "timed".equals(control) ? new LightTrial(SystemClock.elapsedRealtime()) : null;
         writes.addAll(Rest2.packets(Rest2.change(state, control, value)));
         pending = control;
         pendingValue = value;
@@ -335,10 +345,14 @@ final class RestLink {
           byte[] copy = data.clone();
           h.post(
               () -> {
-                if (g != gatt || second == null || c != feedback || pending == null || !sentLast)
-                  return;
+                if (g != gatt || second == null || c != feedback) return;
                 org.json.JSONObject obj = second.receive(copy);
-                if (obj == null || !obj.has("result") || obj.has("wifiStatus")) return;
+                if (obj != null && trial != null) trial.observe(obj, SystemClock.elapsedRealtime());
+                if (pending == null
+                    || !sentLast
+                    || obj == null
+                    || !obj.has("result")
+                    || obj.has("wifiStatus")) return;
                 reply = obj.optString("result");
                 if (h.hasCallbacks(noReply)) complete(reply);
               });

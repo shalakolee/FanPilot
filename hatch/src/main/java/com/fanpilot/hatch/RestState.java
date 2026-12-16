@@ -31,6 +31,11 @@ final class RestState {
           track = 0;
         }
         break;
+      case "timed":
+        on = true;
+        color = 0xffaa55;
+        level = n;
+        break;
       case "light":
         level = n;
         if (n > 0) on = true;
