@@ -14,6 +14,8 @@ import java.util.*;
 public final class HatchActivity extends Activity {
   final HatchActivity a = this;
   RestLink rest;
+  String pendingAddress;
+  boolean freshLaunch;
 
   boolean wide;
   LinearLayout root, panelParent;
@@ -54,6 +56,7 @@ public final class HatchActivity extends Activity {
     if (BG == 0xffeff5f4 && getWindow().getInsetsController() != null)
       getWindow().getInsetsController().setSystemBarsAppearance(24, 24);
     rest = RestSession.current != null ? RestSession.current : new RestLink(this);
+    freshLaunch = saved == null && !rest.staying();
     BluetoothDevice previous = (BluetoothDevice) getLastNonConfigurationInstance();
     if (previous != null && !rest.staying()) {
       rest.target = previous;
@@ -72,6 +75,15 @@ public final class HatchActivity extends Activity {
     }
     rest.screen = this;
     rest.resume();
+    if (freshLaunch) {
+      freshLaunch = false;
+      String address = rest.preferred();
+      if (address != null
+          && rest.target == null
+          && !rest.staying()
+          && checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == 0)
+        reconnect(address);
+    }
     render();
   }
 
@@ -110,10 +122,13 @@ public final class HatchActivity extends Activity {
       requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS}, 12);
   }
 
-  void reconnect() {
-    String address = rest.lastAddress();
-    if (address == null || rest.gatt != null || rest.scan != null) return;
+  void reconnect(String address) {
+    if (!rest.savedDevices().contains(address)
+        || rest.gatt != null
+        || rest.retrying
+        || rest.scan != null) return;
     if (checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != 0) {
+      pendingAddress = address;
       requestPermissions(new String[] {android.Manifest.permission.BLUETOOTH_CONNECT}, 11);
       return;
     }
@@ -154,7 +169,9 @@ public final class HatchActivity extends Activity {
     super.onRequestPermissionsResult(request, p, results);
     if (request == 12) return;
     if (request == 11) {
-      if (results.length == 1 && results[0] == 0) reconnect();
+      String selected = pendingAddress;
+      pendingAddress = null;
+      if (results.length == 1 && results[0] == 0) reconnect(selected);
       else rest.error("Allow Nearby devices to reconnect.");
       return;
     }
@@ -189,7 +206,7 @@ public final class HatchActivity extends Activity {
     int gutter = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 900) / 2));
     root.setPadding(gutter, dp(12), gutter, dp(32));
     label(root, "Rest Remote", 30, INK);
-    hint(root, "v0.16  ·  Hatch Rest  ·  Local Bluetooth");
+    hint(root, "v0.17  ·  Hatch Rest  ·  Local Bluetooth");
     if (draft != null) editor();
     else restPage();
     small(root, "Back to FanPilot", this::finish);
@@ -531,14 +548,81 @@ public final class HatchActivity extends Activity {
     }
   }
 
+  void savedRows(LinearLayout card) {
+    List<String> saved = rest.savedDevices();
+    if (saved.isEmpty()) return;
+    section(card, "Saved devices");
+    for (String address : saved) {
+      boolean preferred = address.equals(rest.preferred());
+      LinearLayout row = box(card, true);
+      TextView connect =
+          action(
+              row,
+              rest.deviceLabel(address) + (preferred ? "\nConnects on open" : ""),
+              MINT,
+              () -> reconnect(address));
+      ((LinearLayout.LayoutParams) connect.getLayoutParams()).weight = 3;
+      LinearLayout editor = box(card, false);
+      editor.setVisibility(View.GONE);
+      action(
+          row,
+          "Edit",
+          CHIP,
+          () ->
+              editor.setVisibility(
+                  editor.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+      hint(editor, "Bluetooth · " + address.substring(address.length() - 8));
+      EditText name = new EditText(this);
+      name.setSingleLine(true);
+      name.setFilters(
+          new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(32)});
+      name.setTextColor(INK);
+      name.setHintTextColor(MUTED);
+      name.setHint("Room name");
+      name.setContentDescription("Device name");
+      name.setText(rest.deviceLabel(address));
+      name.setSelectAllOnFocus(true);
+      editor.addView(name, -1, dp(52));
+      android.widget.Switch automatic = new android.widget.Switch(this);
+      automatic.setText("Connect when plugin opens");
+      automatic.setTextColor(INK);
+      automatic.setChecked(preferred);
+      automatic.setShowText(false);
+      automatic.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
+      automatic.setTrackTintList(
+          new ColorStateList(
+              new int[][] {new int[] {android.R.attr.state_checked}, new int[] {}},
+              new int[] {MINT, 0xff829292}));
+      editor.addView(automatic, -1, dp(48));
+      LinearLayout controls = box(editor, true);
+      action(
+          controls,
+          "Save",
+          MINT,
+          () -> rest.configure(address, name.getText().toString(), automatic.isChecked()));
+      TextView forget = action(controls, "Forget", CHIP, () -> {});
+      forget.setOnClickListener(
+          v -> {
+            forget.setText("Tap to forget");
+            forget.setOnClickListener(again -> rest.forget(address));
+          });
+    }
+    hint(
+        card, "Tap a device to connect. Edit to rename it or choose one to connect automatically.");
+  }
+
   void restPage() {
     LinearLayout other = a.columns(), card = a.panel();
     RestState s = rest.state;
-    a.section(
-        card,
-        rest.state != null && rest.trial != null && rest.trial.markedOff
-            ? "Light marked off"
-            : rest.message);
+    if (rest.savedDevices().isEmpty()
+        || (!rest.message.equals("Find your Rest nearby") && !rest.message.equals("Disconnected")))
+      a.section(
+          card,
+          rest.state != null && rest.trial != null && rest.trial.markedOff
+              ? "Light marked off"
+              : rest.message);
+    if (rest.target != null && rest.savedDevices().contains(rest.target.getAddress()))
+      hint(card, rest.deviceLabel(rest.target.getAddress()));
     if (rest.staying() && (rest.retrying || rest.awaitingRange)) {
       hint(
           card,
@@ -570,7 +654,7 @@ public final class HatchActivity extends Activity {
           rest.staying()
               ? "Bluetooth stays active after you leave. Disconnect to stop."
               : "Keep the link in the background and reconnect when you come home. Uses extra"
-                    + " battery.");
+                  + " battery.");
       TextView source =
           action(
               card,
@@ -665,20 +749,16 @@ public final class HatchActivity extends Activity {
       tick.run();
     }
     boolean activeTrial = rest.trial != null && rest.trial.ended.isEmpty();
-    if (activeTrial || s == null || rest.gatt == null) checks(card, s);
+    if (activeTrial || (s == null && rest.gatt != null)) checks(card, s);
     if (rest.gatt == null) {
-      a.hint(
-          card,
-          "For Rest 2nd Gen (HBREST2) and original Rest. Close Hatch Sleep and stay nearby. No"
-              + " sign-in.");
-      String known = rest.lastAddress();
-      if (known != null && rest.scan == null) {
-        action(card, "Reconnect · " + known.substring(known.length() - 8), MINT, this::reconnect);
-        small(card, "Forget shortcut", rest::forget);
-      }
+      if (rest.scan == null) savedRows(card);
+      if (rest.savedDevices().isEmpty())
+        hint(card, "For Rest 2nd Gen and original Rest. Close Hatch Sleep and stay nearby.");
       a.action(
           card,
-          rest.scan == null ? "Find nearby Rest" : "Stop scan",
+          rest.scan == null
+              ? (rest.savedDevices().isEmpty() ? "Find nearby Rest" : "Add another Rest")
+              : "Stop scan",
           a.GOLD,
           () -> {
             if (rest.scan != null) {
@@ -687,12 +767,16 @@ public final class HatchActivity extends Activity {
               a.render();
             } else scan();
           });
-      if (rest.found.isEmpty())
+      if (rest.found.isEmpty()
+          && (rest.savedDevices().isEmpty()
+              || rest.message.contains("failed")
+              || rest.message.contains("Try a saved")))
         hint(
             card,
             "Rest 2nd Gen · If reconnecting fails, hold the two-arrow button underneath for 2"
                 + " seconds, then scan again.");
       for (BluetoothDevice d : rest.found.values()) {
+        if (rest.scan == null && rest.savedDevices().contains(d.getAddress())) continue;
         String address = d.getAddress();
         a.action(
             card,
@@ -700,6 +784,7 @@ public final class HatchActivity extends Activity {
             a.CHIP,
             () -> rest.connect(d));
       }
+      if (!activeTrial) checks(panel(), s);
       return;
     }
     if (s == null) {
@@ -761,11 +846,12 @@ public final class HatchActivity extends Activity {
     if (!rest.busy && rest.second == null) a.action(row, "Refresh", a.CHIP, rest::read);
     a.action(
         row,
-        "Disconnect",
+        rest.state == null ? "Cancel connection" : "Disconnect & manage devices",
         a.CHIP,
         () -> {
           rest.close();
           a.render();
+          top();
         });
   }
 

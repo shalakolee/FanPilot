@@ -985,14 +985,14 @@ public class RestTest {
     assertNotSame(current, l.gatt);
     assertNull(l.pending);
     l.close();
-    l.forget();
+    l.forget(device().getAddress());
   }
 
   @Test
   public void shortcutRequiresVerifiedLinkAndCanBeForgotten() {
     HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
     RestLink l = a.rest;
-    l.forget();
+    l.forget(device().getAddress());
     l.connect(device());
     assertNull(l.lastAddress());
     l.ready();
@@ -1004,7 +1004,7 @@ public class RestTest {
     assertEquals(device().getAddress(), b.rest.lastAddress());
     assertNull(b.rest.gatt);
     assertNull(b.rest.target);
-    b.rest.forget();
+    b.rest.forget(device().getAddress());
     assertNull(l.lastAddress());
   }
 
@@ -1095,5 +1095,61 @@ public class RestTest {
     RestSession.enable(a.rest);
     assertNull(RestSession.current);
     a.rest.close();
+  }
+
+  @Test
+  public void legacyAndNewRestSavedTogetherAfterRestart() {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    android.content.SharedPreferences p = a.getSharedPreferences("lastRest", 0);
+    String x = device().getAddress(), y = "00:11:22:33:44:66";
+    p.edit().clear().putString("address", x).commit();
+    RestLink l = a.rest;
+    assertEquals(Collections.singletonList(x), l.savedDevices());
+    l.configure(x, " Nursery ", true);
+    l.connect(android.bluetooth.BluetoothAdapter.getDefaultAdapter().getRemoteDevice(y));
+    assertFalse(l.savedDevices().contains(y));
+    l.state = new RestState();
+    l.ready();
+    l.ready();
+    l.close();
+    assertEquals(Arrays.asList(y, x), l.savedDevices());
+    l.configure(y, "Kids bedroom", false);
+    assertEquals(x, l.preferred());
+    l.configure(y, "Kids bedroom", true);
+    assertEquals(y, l.preferred());
+    l.forget(y);
+    assertNull(l.preferred());
+    assertEquals("Nursery", l.deviceLabel(x));
+    assertFalse(l.deviceLabel(y).contains("Kids"));
+    RestLink next = Robolectric.buildActivity(HatchActivity.class).setup().get().rest;
+    assertEquals(Collections.singletonList(x), next.savedDevices());
+    assertEquals("Nursery", next.deviceLabel(x));
+    assertNull(next.gatt);
+    p.edit().clear().commit();
+  }
+
+  @Test
+  public void preferredRestConnectsOnceWithoutScanning() {
+    android.app.Application app = RuntimeEnvironment.getApplication();
+    org.robolectric.Shadows.shadowOf(app)
+        .grantPermissions(android.Manifest.permission.BLUETOOTH_CONNECT);
+    org.robolectric.Shadows.shadowOf(android.bluetooth.BluetoothAdapter.getDefaultAdapter())
+        .setEnabled(true);
+    String x = device().getAddress();
+    android.content.SharedPreferences prefs = app.getSharedPreferences("lastRest", 0);
+    prefs.edit().clear().putString("address", x).putString("preferred", x).commit();
+    org.robolectric.android.controller.ActivityController<HatchActivity> c =
+        Robolectric.buildActivity(HatchActivity.class).setup();
+    RestLink link = c.get().rest;
+    assertEquals(device(), link.target);
+    assertNotNull(link.gatt);
+    assertNull(link.scan);
+    assertTrue(link.writes.isEmpty());
+    assertNull(link.pending);
+    link.close();
+    c.pause().stop().restart().start().resume();
+    assertNull(link.gatt);
+    assertNull(link.target);
+    prefs.edit().clear().commit();
   }
 }

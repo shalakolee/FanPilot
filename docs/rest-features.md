@@ -1,4 +1,4 @@
-# Rest Remote 0.16 feature checklist
+# Rest Remote 0.17 feature checklist
 
 Hatch Rest 2nd Gen (HBREST2) · FanPilot Lab · Android 12 or later
 
@@ -12,7 +12,7 @@ The plugin connects over Bluetooth without a Hatch account. This checklist descr
 | Sound | 19 track choices, volume, Silence, track links and device-only playback | Check which tracks start, whether volume changes and whether Silence leaves the light on. |
 | Personal presets | Save, edit, play or remove up to 12 mixes on this phone | A mix sends both channels together. Saving alone never starts playback. |
 | Timers | Separate light and sound requests for 15, 30, 60 or 120 minutes | The Rest must implement the countdown. No phone alarm enforces it. |
-| Bluetooth | Nearby discovery, last-device shortcut, 15-minute connection hold, optional Reconnect on return, firmware details and reply counts | Recovery depends on the device and Android. Interrupted commands are never replayed automatically. |
+| Bluetooth | Nearby discovery, named saved devices, optional direct connection on launch, 15-minute connection hold, optional Reconnect on return, firmware details and reply counts | Recovery depends on the device and Android. Interrupted commands are never replayed automatically. |
 
 ## Partial support
 

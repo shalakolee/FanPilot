@@ -64,7 +64,7 @@ final class RestLink {
   int directReads, unparsedReads;
 
   String presetReport() {
-    return "Rest Remote 0.16 · Preset check\n" + presetCounts();
+    return "Rest Remote 0.17 · Preset check\n" + presetCounts();
   }
 
   String presetCounts() {
@@ -260,19 +260,68 @@ final class RestLink {
     return app.getSharedPreferences("lastRest", 0);
   }
 
-  String lastAddress() {
-    String address = remembered().getString("address", null);
-    return BluetoothAdapter.checkBluetoothAddress(address) ? address : null;
+  // The v0.15–16 shortcut remains first until a different device is verified.
+  List<String> savedDevices() {
+    android.content.SharedPreferences prefs = remembered();
+    List<String> devices = new ArrayList<>();
+    String recent = prefs.getString("address", null);
+    if (recent != null && BluetoothAdapter.checkBluetoothAddress(recent)) devices.add(recent);
+    for (String id : prefs.getStringSet("devices", Collections.emptySet()))
+      if (id != null && BluetoothAdapter.checkBluetoothAddress(id) && !devices.contains(id))
+        devices.add(id);
+    return devices;
   }
 
-  void forget() {
-    remembered().edit().remove("address").apply();
+  String lastAddress() {
+    List<String> devices = savedDevices();
+    return devices.isEmpty() ? null : devices.get(0);
+  }
+
+  String deviceLabel(String address) {
+    return remembered()
+        .getString("name." + address, "Rest · " + address.substring(address.length() - 8));
+  }
+
+  String preferred() {
+    String address = remembered().getString("preferred", null);
+    return savedDevices().contains(address) ? address : null;
+  }
+
+  void configure(String address, String label, boolean automatic) {
+    if (!savedDevices().contains(address)) return;
+    android.content.SharedPreferences.Editor edit = remembered().edit();
+    String name = label.trim();
+    if (name.isEmpty()) edit.remove("name." + address);
+    else edit.putString("name." + address, name);
+    if (automatic) edit.putString("preferred", address);
+    else if (address.equals(preferred())) edit.remove("preferred");
+    edit.apply();
+    refresh();
+  }
+
+  void forget(String address) {
+    List<String> devices = savedDevices();
+    if (!devices.remove(address)) return;
+    android.content.SharedPreferences.Editor edit =
+        remembered()
+            .edit()
+            .remove("name." + address)
+            .putStringSet("devices", new HashSet<>(devices));
+    if (devices.isEmpty()) edit.remove("address");
+    else edit.putString("address", devices.get(0));
+    if (address.equals(preferred())) edit.remove("preferred");
+    edit.apply();
+    found.remove(address);
     refresh();
   }
 
   void ready() {
-    if (target != null && second != null && gatt != null)
-      remembered().edit().putString("address", target.getAddress()).apply();
+    if (target != null && gatt != null && (second != null || state != null)) {
+      String address = target.getAddress();
+      Set<String> ids = new HashSet<>(savedDevices());
+      ids.add(address);
+      remembered().edit().putStringSet("devices", ids).putString("address", address).apply();
+    }
     if (!lifecycle.hasCallbacks(stable)) lifecycle.postDelayed(stable, 30000);
   }
 
@@ -290,7 +339,7 @@ final class RestLink {
     } else if (target == null || retries >= 3) {
       RestSession.disable(this);
       target = null;
-      message = reason + " · Scan again";
+      message = reason + " · Try a saved device again";
     } else {
       retrying = true;
       message = reason + " · Reconnecting " + (retries + 1) + "/3";
@@ -439,8 +488,10 @@ final class RestLink {
               new ScanFilter.Builder().setServiceUuid(new ParcelUuid(INFO)).build()),
           new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),
           scan);
+      ScanCallback started = scan;
       h.postDelayed(
           () -> {
+            if (scan != started) return;
             stopScan();
             message =
                 found.isEmpty()
@@ -751,8 +802,8 @@ final class RestLink {
                   return;
                 }
                 h.removeCallbacks(timeout);
-                ready();
                 state = result;
+                ready();
                 if (trial != null) {
                   trial.replies++;
                   trial.result = "Original protocol";

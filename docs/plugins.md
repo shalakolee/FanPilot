@@ -11,7 +11,7 @@ Install FanPilot Lab on Android 12 or later. Its package and settings are separa
 
 ### Can Rest Remote control an HBREST2 directly over home Wi-Fi?
 
-No account-free local Wi-Fi control path was identified in Hatch Sleep 6.49.1 (Android build 10141). Rest Remote 0.16 uses Bluetooth for commands. The Rest itself may still use Wi-Fi for audio downloads. In addition to Bluetooth scan and connect permissions, the plugin declares a connected-device foreground service and notification permission. It has no internet permission.
+No account-free local Wi-Fi control path was identified in Hatch Sleep 6.49.1 (Android build 10141). Rest Remote 0.17 uses Bluetooth for commands. The Rest itself may still use Wi-Fi for audio downloads. In addition to Bluetooth scan and connect permissions, the plugin declares a connected-device foreground service and notification permission. It has no internet permission.
 
 Rea and DEX inspection found the following paths.
 
@@ -24,7 +24,7 @@ Rea and DEX inspection found the following paths.
 
 This was a static review of the Android app. No physical Rest or home network was available for verification. The review cannot rule out an undocumented interface on a specific firmware version. Adding a Wi-Fi transport requires evidence of a local command protocol and a way to verify the selected device. If a future transport loses its connection after a write, avoid automatically replaying the command over Bluetooth when delivery is uncertain.
 
-### Check for saved routines (Rest Remote 0.16)
+### Check for saved routines (Rest Remote 0.17)
 
 Connect and leave the touch ring alone. The plugin listens for lists in Bluetooth reports and attempts one read if the Rest advertises read support on its JSON channel. **Read preset list** repeats that check when available. No command starts or changes playback during discovery.
 
@@ -104,7 +104,13 @@ If you leave Bluetooth range, the plugin releases the broken connection, discard
 
 With the option off, Rest Remote keeps an established Rest 2nd Gen connection for up to 15 minutes when you switch apps or lock your phone. The original Rest and unfinished connection attempts keep the one-minute limit. Android or the Rest can still end the link sooner. After release the plugin retries the selected Rest when you return to the same session. Back and Disconnect end the session.
 
-After the first successful Rest 2nd Gen connection, **Reconnect** tries the last verified Bluetooth address directly when you tap it. The address stays in the plugin’s private storage. **Forget shortcut** removes it without deleting presets or pins. Reconnect verifies the model again and does not replay commands. If the address changes or the Rest stops accepting connections, try **Find nearby Rest**.
+### Saved devices
+
+Rest Remote saves each verified Rest 2nd Gen or original Rest on this phone. An existing single shortcut is retained on upgrade. Tap a saved device for a direct connection without scanning. **Add another Rest** starts a scan. One device can be connected at a time.
+
+Use **Edit** beside a device to give it a room name or enable **Connect when plugin opens**, then tap **Save**. Only one device can have this setting. It applies on a fresh launch with Nearby devices permission. It skips an existing background session. **Reconnect on return** is separate and handles going out of range during a session.
+
+**Disconnect & manage devices** returns to the list. **Edit → Forget → Tap to forget** removes the saved Bluetooth address, name and automatic selection for that device. It leaves phone presets and pinned routine IDs alone. If a Bluetooth address changes, scan again and remove the old entry. A saved address cannot make an unavailable device accept connections.
 
 [Hatch’s discovery guide](https://help.hatch.co/hc/en-us/articles/43404560784151) says holding the two-arrow button underneath Rest 2nd Gen for two seconds makes it accessible over Bluetooth. The clock briefly reads ON. [Hatch’s offline guide](https://help.hatch.co/hc/en-us/articles/26824119041303) describes automatic Bluetooth fallback when Wi-Fi drops. Rest Remote uses Bluetooth even when Wi-Fi works. The connection code inspected with Rea did not establish a way to reopen a closed Bluetooth window from the phone.
 
