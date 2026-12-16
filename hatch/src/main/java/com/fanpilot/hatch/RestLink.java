@@ -63,7 +63,66 @@ final class RestLink {
     update.run();
   }
 
-  final Runnable timeout = () -> error("Rest timed out. Move closer and reconnect.");
+  final Runnable timeout = () -> lost("Bluetooth timed out");
+  final Handler lifecycle = new Handler(Looper.getMainLooper());
+  BluetoothDevice target;
+  boolean visible, retrying;
+  int retries;
+  String lastDrop = "";
+  final Runnable stable = () -> retries = 0;
+  final Runnable retry =
+      () -> {
+        if (visible && target != null && retrying) {
+          retries++;
+          open();
+        }
+      };
+  final Runnable release =
+      () -> {
+        if (!visible && target != null) {
+          resetLink();
+          retrying = true;
+          message = "Paused while away";
+        }
+      };
+
+  void resume() {
+    visible = true;
+    lifecycle.removeCallbacks(release);
+    if (retrying && target != null && gatt == null) {
+      lifecycle.removeCallbacks(retry);
+      open();
+    }
+  }
+
+  void pause() {
+    visible = false;
+    lifecycle.removeCallbacks(retry);
+    if (scan != null) {
+      stopScan();
+      h.removeCallbacksAndMessages(null);
+      message = "Scan stopped";
+    }
+    if (target != null) lifecycle.postDelayed(release, 60000);
+  }
+
+  void ready() {
+    if (!lifecycle.hasCallbacks(stable)) lifecycle.postDelayed(stable, 30000);
+  }
+
+  void lost(String reason) {
+    lastDrop = reason;
+    resetLink();
+    if (target == null || retries >= 3) {
+      target = null;
+      message = reason + " · Scan again";
+    } else {
+      retrying = true;
+      message = reason + " · Reconnecting " + (retries + 1) + "/3";
+      if (visible) lifecycle.postDelayed(retry, 1500L << retries);
+    }
+    update.run();
+  }
 
   void nextPart() {
     try {
@@ -108,6 +167,17 @@ final class RestLink {
   }
 
   void close() {
+    lifecycle.removeCallbacksAndMessages(null);
+    target = null;
+    retries = 0;
+    lastDrop = "";
+    resetLink();
+  }
+
+  void resetLink() {
+    lifecycle.removeCallbacks(stable);
+    lifecycle.removeCallbacks(retry);
+    retrying = false;
     if (trial != null && trial.ended.isEmpty())
       trial.ended = "Link closed at " + trial.seconds(SystemClock.elapsedRealtime()) + "s";
     h.removeCallbacksAndMessages(null);
@@ -179,7 +249,7 @@ final class RestLink {
   void waiting(String msg) {
     message = msg;
     busy = true;
-    h.removeCallbacksAndMessages(null);
+    h.removeCallbacks(timeout);
     h.postDelayed(timeout, 12000);
     update.run();
   }
@@ -187,10 +257,16 @@ final class RestLink {
   void connect(BluetoothDevice d) {
     close();
     trial = null;
-    waiting("Connecting and checking device…");
+    target = d;
+    open();
+  }
+
+  void open() {
+    retrying = false;
     try {
-      gatt = d.connectGatt(app, false, callbacks, BluetoothDevice.TRANSPORT_LE);
-      if (gatt == null) error("Unable to connect.");
+      gatt = target.connectGatt(app, false, callbacks, BluetoothDevice.TRANSPORT_LE);
+      if (gatt == null) lost("Unable to connect");
+      else waiting("Connecting and checking device…");
     } catch (RuntimeException e) {
       error("Bluetooth unavailable.");
     }
@@ -244,11 +320,11 @@ final class RestLink {
               () -> {
                 if (g != gatt) return;
                 if (status != 0 || next != BluetoothProfile.STATE_CONNECTED) {
-                  error("Rest disconnected.");
+                  lost("Bluetooth disconnected · status " + status);
                   return;
                 }
                 try {
-                  if (!g.discoverServices()) error("Could not check services.");
+                  if (!g.discoverServices()) lost("Could not check services");
                 } catch (RuntimeException e) {
                   error("Bluetooth unavailable.");
                 }
@@ -259,6 +335,10 @@ final class RestLink {
           h.post(
               () -> {
                 if (g != gatt) return;
+                if (status != 0) {
+                  lost("Service discovery failed · status " + status);
+                  return;
+                }
                 BluetoothGattService riot = g.getService(Rest2.SERVICE);
                 if (status == 0 && riot != null) {
                   BluetoothGattService dis = g.getService(Rest2.DIS);
@@ -322,7 +402,8 @@ final class RestLink {
                   error("Unrecognized Rest status. No controls enabled.");
                   return;
                 }
-                h.removeCallbacksAndMessages(null);
+                h.removeCallbacks(timeout);
+                ready();
                 state = result;
                 if (trial != null) {
                   trial.replies++;
@@ -349,6 +430,7 @@ final class RestLink {
                   return;
                 }
                 h.removeCallbacks(timeout);
+                ready();
                 state = new RestState();
                 state.level = 48;
                 state.color = 0xffaa55;

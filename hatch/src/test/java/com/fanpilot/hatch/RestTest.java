@@ -12,6 +12,86 @@ import org.robolectric.annotation.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
 public class RestTest {
+  private static android.bluetooth.BluetoothDevice device() {
+    return android.bluetooth.BluetoothAdapter.getDefaultAdapter()
+        .getRemoteDevice("00:11:22:33:44:55");
+  }
+
+  private static void advance(int ms) {
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(
+        ms, java.util.concurrent.TimeUnit.MILLISECONDS);
+  }
+
+  @Test
+  public void briefStopKeepsLinkAndLongStopResumes() {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    RestLink link = a.rest;
+    link.connect(device());
+    assertNotNull(link.gatt);
+    android.bluetooth.BluetoothGatt original = link.gatt;
+    link.h.removeCallbacks(link.timeout);
+    link.pause();
+    advance(30000);
+    link.resume();
+    assertSame(original, link.gatt);
+    link.pause();
+    advance(61000);
+    assertNull(link.gatt);
+    assertTrue(link.retrying);
+    link.resume();
+    assertNotNull(link.gatt);
+    assertNotSame(original, link.gatt);
+    link.close();
+  }
+
+  @Test
+  public void retryClearsCommandsAndIgnoresStaleDisconnect() {
+    RestLink link = Robolectric.buildActivity(HatchActivity.class).setup().get().rest;
+    link.connect(device());
+    android.bluetooth.BluetoothGatt old = link.gatt;
+    link.pending = "sound";
+    link.writes.add(new byte[] {1});
+    link.callbacks.onConnectionStateChange(old, 133, 0);
+    advance(100);
+    assertTrue(link.retrying);
+    assertNull(link.pending);
+    assertTrue(link.writes.isEmpty());
+    advance(1500);
+    assertNotNull(link.gatt);
+    assertEquals(1, link.retries);
+    link.callbacks.onConnectionStateChange(old, 8, 0);
+    advance(100);
+    assertFalse(link.retrying);
+    assertTrue(link.lastDrop.contains("133"));
+    link.lost("lost");
+    link.close();
+    advance(10000);
+    assertNull(link.gatt);
+    assertNull(link.target);
+  }
+
+  @Test
+  public void boundedRetriesAndNoBackgroundRedial() {
+    RestLink link = Robolectric.buildActivity(HatchActivity.class).setup().get().rest;
+    link.target = device();
+    link.pause();
+    link.lost("timeout");
+    advance(5000);
+    assertNull(link.gatt);
+    link.resume();
+    assertNotNull(link.gatt);
+    for (int i = 1; i <= 3; i++) {
+      link.lost("timeout");
+      advance(1500 << (i - 1));
+      assertEquals(i, link.retries);
+    }
+    link.lost("timeout");
+    assertFalse(link.retrying);
+    assertNull(link.target);
+    assertNull(link.gatt);
+    link.close();
+  }
+
   @Test
   public void testButtonVisibleBeforeConnectionAndOnBothProtocols() {
     HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();

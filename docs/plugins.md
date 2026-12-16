@@ -9,6 +9,12 @@ Install FanPilot Lab on Android 12 or later. Its package and settings are separa
 3. On HBREST2, try **Soft light** first. Check that it stays lit for at least two minutes. Rest Remote 0.2 requests indefinite light duration independently of sound. It sends no periodic commands. Start at low volume before choosing a sound. Sound selection uses tracks stored on the device.
 4. Use **Manage in Android** to remove the plugin. It owns its Bluetooth connection and requests no internet permission or Hatch login.
 
+### Bluetooth recovery
+
+Rest Remote 0.6 keeps a connection for up to a minute when you switch apps or lock your phone. After that it releases the connection and tries the selected Rest when the same session resumes. Android can end the process, in which case select the device again. Disconnecting or leaving with Back ends the session.
+
+While visible, the plugin retries a dropped connection or timeout up to three times after 1.5, 3 and 6 seconds. A stable 30-second connection resets that limit. **Cancel reconnect** stops retries. Pending commands are discarded. Check the physical device before repeating a change. If drops continue, note the displayed Bluetooth status and whether the light changed at the same time.
+
 ### If the light goes out early
 
 On a connected Rest 2nd Gen, version 0.5 adds **Light only**. It requests manual playback with a warm light at 19% and silence in one command. This stops sound and can interrupt a running routine. It omits the light timer. The observation ends after 125 seconds without sending an off command. **Light went out** records your observation and clears the estimated brightness even if the acknowledgment arrives later.

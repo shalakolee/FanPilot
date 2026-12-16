@@ -54,18 +54,41 @@ public final class HatchActivity extends Activity {
     setContentView(scroll);
     if (BG == 0xffeff5f4 && getWindow().getInsetsController() != null)
       getWindow().getInsetsController().setSystemBarsAppearance(24, 24);
-    rest = new RestLink(this, this::render);
+    rest =
+        new RestLink(
+            this,
+            () -> {
+              if (rest.visible) render();
+            });
+    BluetoothDevice previous = (BluetoothDevice) getLastNonConfigurationInstance();
+    if (previous != null) {
+      rest.target = previous;
+      rest.retrying = true;
+    }
   }
 
   public void onStart() {
     super.onStart();
+    rest.resume();
     render();
   }
 
   public void onStop() {
     root.removeCallbacks(tick);
-    rest.close();
+    if (isFinishing()) rest.close();
+    else rest.pause();
     super.onStop();
+  }
+
+  @Override
+  public Object onRetainNonConfigurationInstance() {
+    return rest.target;
+  }
+
+  @Override
+  public void onDestroy() {
+    rest.close();
+    super.onDestroy();
   }
 
   void scan() {
@@ -122,7 +145,7 @@ public final class HatchActivity extends Activity {
     int gutter = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 900) / 2));
     root.setPadding(gutter, dp(12), gutter, dp(32));
     label(root, "Rest Remote", 30, INK);
-    hint(root, "v0.5  ·  Hatch Rest  ·  Local Bluetooth");
+    hint(root, "v0.6  ·  Hatch Rest  ·  Local Bluetooth");
     restPage();
     small(root, "Back to FanPilot", this::finish);
   }
@@ -216,7 +239,24 @@ public final class HatchActivity extends Activity {
   void restPage() {
     LinearLayout other = a.columns(), card = a.panel();
     RestState s = rest.state;
-    a.section(card, rest.trial != null && rest.trial.markedOff ? "Light marked off" : rest.message);
+    a.section(
+        card,
+        rest.state != null && rest.trial != null && rest.trial.markedOff
+            ? "Light marked off"
+            : rest.message);
+    if (rest.retrying) {
+      action(
+          card,
+          "Cancel reconnect",
+          CHIP,
+          () -> {
+            rest.close();
+            render();
+          });
+      return;
+    }
+    if (s != null && !rest.lastDrop.isEmpty())
+      hint(card, "Reconnected · " + rest.lastDrop + ". Check the Rest before repeating a command.");
     if (rest.trial != null) {
       report = label(card, "", 15, INK);
       tick.run();
