@@ -98,17 +98,6 @@ final class Rest2 {
       throw new IllegalArgumentException();
     JSONObject current = new JSONObject();
     switch (control) {
-      case "nightlight":
-        // Shared Hatch nightlight fields, independent of state.current playback.
-        if (value != 0 && value != 1) throw new IllegalArgumentException();
-        JSONObject night = new JSONObject().put("nightlightOn", value == 1);
-        if (value == 1) {
-          JSONObject amber = color(0xff8800, 48);
-          amber.remove("i");
-          amber.remove("until");
-          night.put("nightlightIntensity", 48 * 257).put("nightlightColor", amber);
-        }
-        return new JSONObject().put("state", night);
       case "volume":
         current.put("sound", new JSONObject().put("v", value * 257));
         break;

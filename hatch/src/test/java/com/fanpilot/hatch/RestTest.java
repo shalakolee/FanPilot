@@ -1490,30 +1490,21 @@ public class RestTest {
   }
 
   @Test
-  public void independentNightlightTestDoesNotChangePlayback() throws Exception {
+  public void sevenResultsDoNotImplyPlayback() throws Exception {
     RestLink l = Robolectric.buildActivity(HatchActivity.class).setup().get().rest;
     l.second = new Rest2();
     l.state = new RestPreset("Test", 0x774422, 74, 7, 26).state();
-    l.adjust = true;
-    for (int n : new int[] {1, 0}) {
-      JSONObject req = Rest2.change(l.state, "nightlight", n, true);
-      Rest2 decoder = new Rest2();
-      JSONObject decoded = null;
-      for (byte[] packet : Rest2.packets(req)) decoded = decoder.receive(packet);
-      JSONObject body = decoded.getJSONObject("state");
-      assertFalse(body.has("current"));
-      assertEquals(n == 1, body.getBoolean("nightlightOn"));
-      if (n == 1) {
-        assertEquals(12336, body.getInt("nightlightIntensity"));
-        assertEquals(5, body.getJSONObject("nightlightColor").length());
-        assertTrue(RestLog.summary(req).contains("nightlightColor.g=34952"));
-      } else assertEquals(1, body.length());
-      l.pending = "nightlight";
-      l.pendingValue = n;
-      l.complete("OK");
-      assertEquals(74, l.state.level);
-      assertEquals(7, l.state.track);
-      assertTrue(l.adjust);
-    }
+    for (int i = 0; i < 7; i++)
+      for (byte[] packet : Rest2.packets(new JSONObject().put("result", "OK")))
+        l.receiveJson(packet);
+    assertTrue(l.presetCounts().contains("Result replies · 7 · OK 7 · Non-OK 0"));
+    assertEquals(0, l.reports.shadowDeltas);
+    assertEquals(0, l.reports.count);
+    assertEquals(74, l.state.level);
+    assertThrows(IllegalArgumentException.class, () -> Rest2.change(l.state, "nightlight", 1));
+    l.observe(new JSONObject().put("result", "ERROR"));
+    assertTrue(l.presetCounts().contains("Result replies · 8 · OK 7 · Non-OK 1"));
+    l.close();
+    assertEquals(0, l.reports.resultReplies);
   }
 }

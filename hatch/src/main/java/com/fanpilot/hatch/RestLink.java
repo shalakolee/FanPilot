@@ -96,7 +96,7 @@ final class RestLink {
   int directReads, unparsedReads;
 
   String presetReport() {
-    return "Rest Remote 0.23 · Preset check\n" + presetCounts();
+    return "Rest Remote 0.24 · Connection report\n" + presetCounts();
   }
 
   String presetCounts() {
@@ -109,14 +109,18 @@ final class RestLink {
         + " · Text packets "
         + (uartEnabled ? Integer.toString(uartCount) : "Unavailable")
         + "\nResult replies · "
+        + reports.resultReplies
+        + " · OK "
         + reports.acknowledgments
-        + " · Other objects "
+        + " · Non-OK "
+        + (reports.resultReplies - reports.acknowledgments)
+        + "\nOther objects "
         + reports.other
-        + "\nShadow deltas within other · "
+        + " · Shadow deltas "
         + reports.shadowDeltas
         + "\nReported state · "
         + reports.reported
-        + " · Playback "
+        + " · Playback reports "
         + reports.count
         + "\nID lists · "
         + reports.lists
@@ -249,10 +253,7 @@ final class RestLink {
     h.removeCallbacks(noReply);
     h.removeCallbacks(timeout);
     if ("OK".equalsIgnoreCase(result)) {
-      if ("nightlight".equals(pending)) {
-        // A result alone cannot update the independent playback estimate.
-        log.add(command + "Nightlight test acknowledged · verify on device");
-      } else if (pendingPreset != null) state = pendingPreset.state();
+      if (pendingPreset != null) state = pendingPreset.state();
       else if ("routine".equals(pending)) {
         state.on = true;
         adjust = true;
@@ -853,6 +854,7 @@ final class RestLink {
       if (soloMode && !busy && state != null && state.track != 0) exitSolo();
       if (!busy && screen != null && screen.draft == null) refresh();
     }
+    if (visible && screen != null) screen.updateCounts();
     return list;
   }
 

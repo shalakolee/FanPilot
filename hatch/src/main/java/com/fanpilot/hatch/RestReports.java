@@ -46,7 +46,7 @@ final class RestReports {
   }
 
   final RestLibrary library = new RestLibrary();
-  int acknowledgments, reported, other, shadowDeltas, lists, definitions, complete;
+  int resultReplies, acknowledgments, reported, other, shadowDeltas, lists, definitions, complete;
   boolean inventorySeen;
   int count;
 
@@ -90,8 +90,10 @@ final class RestReports {
     JSONObject envelope = message == null ? null : message.optJSONObject("state");
     JSONObject report = envelope == null ? null : envelope.optJSONObject("reported");
     if (report == null) {
-      if (message != null && message.has("result")) acknowledgments++;
-      else {
+      if (message != null && message.has("result")) {
+        resultReplies++;
+        if ("OK".equalsIgnoreCase(message.optString("result"))) acknowledgments++;
+      } else {
         other++;
         if (message != null && RestMessages.shadowDelta(message)) shadowDeltas++;
       }

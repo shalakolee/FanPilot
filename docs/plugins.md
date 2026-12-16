@@ -19,7 +19,7 @@ Follow the command number from **Action** to **TX queued** for the outgoing sett
 
 ### Can Rest Remote control an HBREST2 directly over home Wi-Fi?
 
-No account-free local Wi-Fi control path was identified in Hatch Sleep 6.49.1 (Android build 10141). Rest Remote 0.23 uses Bluetooth for commands. The Rest itself may still use Wi-Fi for audio downloads. In addition to Bluetooth scan and connect permissions, the plugin declares a connected-device foreground service and notification permission. It has no internet permission.
+No account-free local Wi-Fi control path was identified in Hatch Sleep 6.49.1 (Android build 10141). Rest Remote 0.24 uses Bluetooth for commands. The Rest itself may still use Wi-Fi for audio downloads. In addition to Bluetooth scan and connect permissions, the plugin declares a connected-device foreground service and notification permission. It has no internet permission.
 
 Rea and DEX inspection found the following paths.
 
@@ -32,17 +32,19 @@ Rea and DEX inspection found the following paths.
 
 This was a static review of the Android app. No physical Rest or home network was available for verification. The review cannot rule out an undocumented interface on a specific firmware version. Adding a Wi-Fi transport requires evidence of a local command protocol and a way to verify the selected device. If a future transport loses its connection after a write, avoid automatically replaying the command over Bluetooth when delivery is uncertain.
 
-### Inspect device software and try the independent nightlight
+### Inspect device software
 
 After connecting to a Rest 2nd Gen, open **Bluetooth feedback → Device software**. The plugin checks the standard Bluetooth Device Information service (180A) for firmware (2A26), hardware (2A27) and software (2A28) revision strings. Missing fields and failed reads are labeled separately. Only availability is included in **Copy log**. Revision strings identify builds when provided. This service does not deliver executable code, source code or the current light settings.
 
-Under **Nightlight test**, tap **Test amber** once, wait 15 seconds without using other controls and then tap **Test off**. These experimental requests leave out playback, timers and sound. They end the plugin’s light-only mode. If the light stays on after Test off, use the normal device controls. Record what changed physically alongside the copied log.
+### What the nightlight test established
 
-Rea inspection of Hatch Sleep 6.49.1 linked the shared nightlight color sender to method `com.hatchbaby.lib.connectivity.iot.device.h.o`. It sets `nightlightIntensity` and `nightlightColor` separately from `current.color`. The shared serializer includes a boolean `nightlightOn`. The plugin combines these fields for a manual test over its existing Bluetooth transport. That combination, the custom color ID and HBREST2 support are unverified. The ordinary playback controls are unchanged.
+On a Rest 2nd Gen with hardware 7.0.0 and firmware 7.1.651, all four amber and three off requests in a v0.23 test returned `OK`. No shadow deltas or playback reports followed and the user saw no change. The test controls were removed in v0.24. The connection report now separates OK and non-OK results and updates as replies arrive.
+
+Rea and DEX inspection of Hatch Sleep 6.49.1 traced `CustomizeNightlightColorViewModel$saveNightlight$1` through `UpdateNightlightColor` to the shared nightlight color sender. The hardware type table maps major version 7 to RIOT. The color customization check for RIOT requires firmware 7.1.594 or newer. The observed 7.1.651 passes that check. The inspected sender sets `nightlightIntensity` and `nightlightColor`. It does not send the experimental `nightlightOn` switch. This path is for customization and does not establish direct Bluetooth power control. The test cannot determine whether an underlying preference changed.
 
 The app's Bluetooth connection and reconnection listeners both reference `SHADOW_GOT_DELTA`. The observed event has no RGB, intensity or command identifier. It cannot establish whether a particular write took effect, whether the cloud overrode it, or why the light went out.
 
-### Check for saved routines (Rest Remote 0.23)
+### Check for saved routines (Rest Remote 0.24)
 
 Connect and leave the touch ring alone. The plugin listens for lists in Bluetooth reports and attempts one read if the Rest advertises read support on its JSON channel. **Read preset list** repeats that check when available. No command starts or changes playback during discovery.
 
@@ -56,7 +58,7 @@ Rea confirmed two lists of long integers in the shared state model of Hatch Slee
 
 ### Check which data the Rest sends
 
-After connecting, leave the ring alone. If available, tap **Read preset list** once. Scroll down to **Bluetooth feedback → Preset check** and tap **Copy counts** before disconnecting. The report contains counts only. Refresh redraws counts without sending commands. Reconnecting clears the counters.
+After connecting, leave the ring alone. If available, tap **Read preset list** once. Scroll down to **Bluetooth feedback → Connection report** and tap **Copy counts** before disconnecting. The report contains counts only. Refresh redraws counts without sending commands. Reconnecting clears the counters.
 
 * **Other objects** counts decoded messages without a `state.reported` object or a `result` field. Open **View log → Other messages → Show messages** to inspect new messages. Tap **Refresh** for the latest snapshot. The preview keeps up to 30 messages in memory while recording, newest first, and truncates each at 8,192 characters. The preview can span reconnects. Turning recording off or clearing the log discards it. The original JSON may include personal data. Use **Copy log** to share summaries. Earlier counts cannot recover message contents.
 * **Shadow deltas** are included in Other objects. The Rest sent `iotStatus.status=SHADOW_GOT_DELTA` after six acknowledged light commands in a 0.20 test where the light did not change. These messages contain no brightness or RGB values. They cannot establish which settings changed or whether a routine or cloud update intervened.
