@@ -10,14 +10,16 @@ FanPilot is an open-source Android remote for compatible Bluetooth ceiling fans 
 
 ## Supported fans and lights
 
-Start here if your fixture works with [FanLamp Pro](https://play.google.com/store/apps/details?id=com.jingyuan.fan_lamp). FanPilot speaks the V3, V2 and V1 Bluetooth advertising formats. The receiver inside the fixture determines which controls work. We have no verified retail model numbers yet.
+Start here if your fixture works with [FanLamp Pro](https://play.google.com/store/apps/details?id=com.jingyuan.fan_lamp). FanPilot speaks the V3, V2 and V1 Bluetooth advertising formats. The receiver inside the fixture determines which controls work.
 
 | Fixture | Controls to try | Evidence |
 | --- | --- | --- |
-| Ceiling fan with a dimmable white light | Light power, dimming, white temperature, night light, fan speed and combined power off | A user confirmed control of a white-light fan via a learned remote. Individual features vary. |
+| [**LigHee KDSXB20**](https://www.fanlampshop.com/products/KDSXB20) · Six-speed ceiling fan with a dimmable white light | Light power, dimming, white temperature, night light, fan speed and combined power off | An owner confirmed that **Learn from remote** worked and the fixture responded to FanPilot. Individual controls still need verification. |
 | Six-speed or three-speed fan | Speed, stop, direction, breeze, sleep and timer | Protocol support. Choose the speed count in Settings. Some receivers lack reverse or modes. |
 | Dimmable or tunable-white ceiling lamp | Power, brightness, warm through cool white and night light | Protocol support. A fixed-white lamp may only respond to power or brightness. |
 | RGB light or RGB accent channel on a fan | Color, intensity, RGB power and automatic cycling | Experimental. Color packets match V1, V2 and V3 reference examples. Physical RGB testing is still needed. |
+
+**Identifying the KDSXB20** — The product page lists SKU `ZMF20SXBK01`. The tested remote has `KDSXB20` above the QR code and [FCC ID 2A9WC-BT002](https://fccid.io/2A9WC-BT002) along the bottom edge. The FCC ID identifies the Bitop BT002 remote. Other fans that use this remote may have different receivers.
 
 **Check your fixture** with **Learn from remote** using two different button presses, or use **Auto detect** while another phone sends commands from FanLamp Pro. Keep the profile only after you see a physical change. A Bluetooth broadcast alone cannot confirm compatibility or the current light state. Infrared-only and Wi-Fi-only devices need a different controller.
 
