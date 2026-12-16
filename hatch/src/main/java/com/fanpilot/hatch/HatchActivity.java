@@ -208,7 +208,7 @@ public final class HatchActivity extends Activity {
     int gutter = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 900) / 2));
     root.setPadding(gutter, dp(12), gutter, dp(32));
     label(root, "Rest Remote", 30, INK);
-    hint(root, "v0.21  ·  Hatch Rest  ·  Local Bluetooth");
+    hint(root, "v0.22  ·  Hatch Rest  ·  Local Bluetooth");
     if (draft == null) logControls();
     if (draft != null) editor();
     else restPage();
@@ -415,6 +415,7 @@ public final class HatchActivity extends Activity {
   }
 
   void editMix(int index, RestPreset preset) {
+    rest.exitSolo();
     slot = index;
     draftName = preset == null ? "Preset " + (index + 1) : preset.name;
     lightMinutes = preset == null ? 0 : preset.lightMinutes;
@@ -485,6 +486,7 @@ public final class HatchActivity extends Activity {
   }
 
   void editReported(RestStep step) {
+    rest.exitSolo();
     editingStep = step;
     editingSession = rest.reports;
     draft = step.mix.state();
@@ -769,6 +771,7 @@ public final class HatchActivity extends Activity {
               rest.adjust ? "Adjust current routine · On" : "Adjust current routine · Off",
               rest.adjust ? MINT : CHIP,
               () -> {
+                rest.exitSolo();
                 rest.adjust = !rest.adjust;
                 rest.log.add("Routine adjustment=" + rest.adjust);
                 render();
@@ -932,7 +935,9 @@ public final class HatchActivity extends Activity {
           () -> set("power", s.on ? 0 : 1));
     if (gen2 && !activeTrial) presets(wide ? card : panel());
     LinearLayout controls = a.panel();
-    controls(controls, s, gen2);
+    RestPreset preview =
+        rest.queuedLight != null ? rest.queuedLight : rest.soloMode ? rest.pendingPreset : null;
+    controls(controls, preview == null ? s : preview.state(), gen2);
     panelParent = left;
     LinearLayout tools = panel();
     if (!activeTrial) checks(tools, s);
@@ -1034,22 +1039,37 @@ public final class HatchActivity extends Activity {
         controls.addView(wheel, -1, dp(244));
         if (gen2 && draft == null && !rest.adjust) {
           RestPreset solo = RestPreset.lightOnly(s);
-          hint(
-              controls,
-              String.format(
-                  Locale.ROOT,
-                  "Start #%06X at %d%%. Stops sound and replaces current playback.",
-                  solo.color,
-                  Math.round(solo.level / 2.55f)));
-          action(
-              controls,
-              "Start light without sound",
-              CHIP,
-              () -> {
-                if (s != rest.state || rest.busy || rest.adjust) return;
-                rest.log.add("Start selected light without sound");
-                rest.applyPreset(solo);
-              });
+          if (rest.soloMode) {
+            a.section(controls, "Light-only mode");
+            hint(
+                controls,
+                String.format(
+                    Locale.ROOT,
+                    "%s · #%06X at %d%%. Each change restarts light playback with sound off.",
+                    rest.queuedLight != null ? "Queued" : rest.busy ? "Sending" : "Selected",
+                    solo.color,
+                    Math.round(solo.level / 2.55f)));
+            LinearLayout row = box(controls, true);
+            action(row, "Reapply", MINT, rest::startSolo);
+            action(
+                row,
+                "Exit mode",
+                CHIP,
+                () -> {
+                  rest.exitSolo();
+                  render();
+                });
+          } else {
+            hint(
+                controls,
+                String.format(
+                    Locale.ROOT,
+                    "Start #%06X at %d%%. Stops sound and replaces playback. Color and brightness"
+                        + " changes will restart the light.",
+                    solo.color,
+                    Math.round(solo.level / 2.55f)));
+            action(controls, "Start light without sound", CHIP, rest::startSolo);
+          }
         }
         if (!gen2)
           a.action(

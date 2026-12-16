@@ -39,7 +39,7 @@ final class RestLog {
   String report() {
     StringBuilder out =
         new StringBuilder(
-            "Rest Remote 0.21 · Android API "
+            "Rest Remote 0.22 · Android API "
                 + android.os.Build.VERSION.SDK_INT
                 + " · Time before copy");
     long now = System.currentTimeMillis();
@@ -75,6 +75,8 @@ final class RestLog {
         return String.format(Locale.ROOT, "Color #%06X", n & 0xffffff);
       case "power":
         return n == 0 ? "Power off" : "Power on";
+      case "solo":
+        return "Start selected light without sound";
       case "preset":
         return "Play phone preset";
       case "timed":

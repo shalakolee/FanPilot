@@ -1400,4 +1400,71 @@ public class RestTest {
     assertFalse(current.getJSONObject("color").has("duration"));
     assertEquals(7, s.track);
   }
+
+  private RestLink activeSolo() {
+    RestLink l = Robolectric.buildActivity(HatchActivity.class).setup().get().rest;
+    l.connect(device());
+    l.h.removeCallbacks(l.timeout);
+    l.second = new Rest2();
+    l.state = new RestState();
+    l.tx = new android.bluetooth.BluetoothGattCharacteristic(Rest2.WRITE, 8, 0);
+    l.pending = "solo";
+    l.pendingPreset = new RestPreset("Light only", 0xffaa55, 48, 0, 26);
+    l.soloMode = true;
+    l.complete("OK");
+    return l;
+  }
+
+  @Test
+  public void soloCombinesQuickEditsAndSendsOneFullPlayback() {
+    RestLink l = activeSolo();
+    l.write("color", 0x123456);
+    l.write("light", 193);
+    l.write("color", 0x4448ff);
+    assertEquals(193, l.queuedLight.level);
+    assertEquals(0x4448ff, l.queuedLight.color);
+    assertEquals(48, l.state.level);
+    advance(1800);
+    assertFalse(l.logReport().contains("TX queued"));
+    advance(500);
+    String history = l.logReport();
+    assertTrue(history, history.contains("playing=remote"));
+    assertTrue(history, history.contains("color.i=49601"));
+    assertTrue(history, history.contains("color.r=17476"));
+    assertTrue(history, history.contains("sound.id=19998"));
+    assertEquals(history.indexOf("TX queued"), history.lastIndexOf("TX queued"));
+    l.close();
+  }
+
+  @Test
+  public void soloCancelPreventsDelayedRestarts() throws Exception {
+    for (int n = 0; n < 4; n++) {
+      RestLink l = activeSolo();
+      l.log.clear();
+      l.write("light", 70);
+      assertNotNull(l.queuedLight);
+      if (n == 0) l.pause();
+      if (n == 1) l.close();
+      if (n == 2) l.exitSolo();
+      if (n == 3) l.observe(report(new JSONObject().put("playing", "routine").put("srId", 71)));
+      advance(2500);
+      assertFalse(l.soloMode);
+      assertNull(l.queuedLight);
+      assertFalse(l.logReport().contains("TX queued"));
+      l.close();
+    }
+  }
+
+  @Test
+  public void soloOffNeverRestarts() {
+    RestLink l = activeSolo();
+    l.write("light", 70);
+    l.write("light", 0);
+    advance(2600);
+    assertFalse(l.soloMode);
+    assertNull(l.queuedLight);
+    assertTrue(l.logReport().contains("playing=none"));
+    assertFalse(l.logReport().contains("playing=remote"));
+    l.close();
+  }
 }

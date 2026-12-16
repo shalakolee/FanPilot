@@ -19,7 +19,7 @@ Follow the command number from **Action** to **TX queued** for the outgoing sett
 
 ### Can Rest Remote control an HBREST2 directly over home Wi-Fi?
 
-No account-free local Wi-Fi control path was identified in Hatch Sleep 6.49.1 (Android build 10141). Rest Remote 0.21 uses Bluetooth for commands. The Rest itself may still use Wi-Fi for audio downloads. In addition to Bluetooth scan and connect permissions, the plugin declares a connected-device foreground service and notification permission. It has no internet permission.
+No account-free local Wi-Fi control path was identified in Hatch Sleep 6.49.1 (Android build 10141). Rest Remote 0.22 uses Bluetooth for commands. The Rest itself may still use Wi-Fi for audio downloads. In addition to Bluetooth scan and connect permissions, the plugin declares a connected-device foreground service and notification permission. It has no internet permission.
 
 Rea and DEX inspection found the following paths.
 
@@ -32,7 +32,7 @@ Rea and DEX inspection found the following paths.
 
 This was a static review of the Android app. No physical Rest or home network was available for verification. The review cannot rule out an undocumented interface on a specific firmware version. Adding a Wi-Fi transport requires evidence of a local command protocol and a way to verify the selected device. If a future transport loses its connection after a write, avoid automatically replaying the command over Bluetooth when delivery is uncertain.
 
-### Check for saved routines (Rest Remote 0.21)
+### Check for saved routines (Rest Remote 0.22)
 
 Connect and leave the touch ring alone. The plugin listens for lists in Bluetooth reports and attempts one read if the Rest advertises read support on its JSON channel. **Read preset list** repeats that check when available. No command starts or changes playback during discovery.
 
@@ -75,7 +75,11 @@ Connect first, then use the touch ring on the Rest to start or change a routine 
 
 With **Adjust current routine** off, the slider sends only intensity for a light estimated to be on. Starting from off or selecting a color sends RGB and intensity together. These commands omit light timers and sound settings. They use local estimates when the device supplies no playback report. Hatch Sleep’s shared brightness method F sends intensity alone. Its Bluetooth behavior on HBREST2 remains unverified.
 
-If the light stays dark, select a color and brightness, then tap **Start light without sound** under the wheel. This explicitly requests manual playback and silence, which can interrupt a routine or sound. Check the light after ten seconds, then change brightness. Copy the log after the next response.
+### Light-only mode on Rest 2nd Gen
+
+Tap **Start light without sound** under the wheel once. This interrupts existing playback and requests silence. In this mode every new color or brightness selection sends a complete manual playback request with the selected RGB, intensity and silence. **Reapply** sends the same selection again. **Exit mode** returns to normal controls and leaves playback alone.
+
+Edits during the 2.2 seconds after an acknowledgment are combined into one pending selection. The interval comes from observed shadow event timing and is experimental. The controls show **Queued** while waiting. There is no automatic retry or continuous transmission. Zero brightness requests all off. Exiting the mode, backgrounding the plugin, disconnecting or starting another playback command cancels pending changes. When returning to the plugin, start this mode again if needed.
 
 Choosing an ID asks to start at step 1 and may play at the routine's own volume. No routine starts on connection.
 

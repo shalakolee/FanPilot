@@ -95,7 +95,7 @@ final class RestLink {
   int directReads, unparsedReads;
 
   String presetReport() {
-    return "Rest Remote 0.21 · Preset check\n" + presetCounts();
+    return "Rest Remote 0.22 · Preset check\n" + presetCounts();
   }
 
   String presetCounts() {
@@ -241,6 +241,10 @@ final class RestLink {
               ? "No acknowledgment"
               : "OK".equalsIgnoreCase(result) ? "Acknowledged" : "Declined";
     reports.flush(state);
+    if (soloMode && "solo".equals(pending)) {
+      if (!"OK".equalsIgnoreCase(result) || state.track != 0 || adjust) exitSolo();
+      else soloReady = SystemClock.elapsedRealtime() + 2200;
+    }
     pendingPreset = null;
     pending = null;
     busy = false;
@@ -286,6 +290,7 @@ final class RestLink {
   }
 
   void pause() {
+    exitSolo();
     log.add(staying() ? "Background · return mode on" : "Background · normal hold");
     visible = false;
     if (staying()) return;
@@ -482,6 +487,7 @@ final class RestLink {
   }
 
   void resetLink() {
+    exitSolo();
     command = "";
     parts = 0;
     lifecycle.removeCallbacks(stable);
@@ -629,11 +635,73 @@ final class RestLink {
     }
   }
 
+  boolean soloMode;
+  long soloReady;
+  RestPreset queuedLight;
+  final Runnable applyLight = this::flushLight;
+
+  void exitSolo() {
+    if (soloMode) log.add("Light-only mode ended");
+    soloMode = false;
+    soloReady = 0;
+    queuedLight = null;
+    h.removeCallbacks(applyLight);
+  }
+
+  void startSolo() {
+    if (!visible || second == null || state == null || adjust || busy || gatt == null) return;
+    soloMode = true;
+    queueLight(queuedLight == null ? RestPreset.lightOnly(state) : queuedLight);
+  }
+
+  void queueLight(RestPreset next) {
+    queuedLight = next;
+    h.removeCallbacks(applyLight);
+    long wait = soloReady - SystemClock.elapsedRealtime();
+    if (wait <= 0) {
+      flushLight();
+      return;
+    }
+    log.add("Light-only · latest selection queued for " + wait + " ms");
+    h.postDelayed(applyLight, wait);
+    refresh();
+  }
+
+  void flushLight() {
+    RestPreset next = queuedLight;
+    queuedLight = null;
+    if (next == null
+        || !soloMode
+        || !visible
+        || adjust
+        || busy
+        || second == null
+        || gatt == null
+        || state == null) return;
+    send("solo", 0, next, 0);
+  }
+
   void applyPreset(RestPreset preset) {
     if (second != null && preset != null) send("preset", 0, preset, 0);
   }
 
   void write(String control, int value) {
+    if (soloMode
+        && !adjust
+        && !busy
+        && state != null
+        && second != null
+        && gatt != null
+        && ("light".equals(control) || "color".equals(control))) {
+      log.add("Light-only · " + RestLog.action(control, value));
+      RestState next =
+          queuedLight == null ? RestPreset.lightOnly(state).state() : queuedLight.state();
+      next.change(control, value);
+      if (next.level == 0) {
+        send("power", 0, null, 0);
+      } else queueLight(RestPreset.lightOnly(next));
+      return;
+    }
     send(control, value, null, 0);
   }
 
@@ -669,6 +737,7 @@ final class RestLink {
       log.add(tag + (busy ? "Blocked · busy" : "Blocked · disconnected"));
       return;
     }
+    if (!"solo".equals(control)) exitSolo();
     command = tag;
     boolean lightOnly = second != null && "power".equals(control) && value == 1;
     trial =
@@ -740,7 +809,9 @@ final class RestLink {
                 .optString("playing");
         if ("routine".equals(playing) || "remote".equals(playing) || "none".equals(playing))
           adjust = "routine".equals(playing);
+        if (adjust || "none".equals(playing)) exitSolo();
       }
+      if (soloMode && !busy && state != null && state.track != 0) exitSolo();
       if (!busy && screen != null && screen.draft == null) refresh();
     }
     return list;
