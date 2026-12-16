@@ -22,7 +22,7 @@ final class RgbControls {
     a = activity;
     key = id;
     float[] hsv = new float[3];
-    int color = a.prefs.getInt(key + "rgb", 0xffa855ff);
+    int color = a.prefs.getInt(key + "rgb", a.dark ? 0xffa855ff : 0xff00d6c1);
     Color.colorToHSV(color, hsv);
     // Black and grey cannot encode the hue the user chose. Keep the exact
     // slider positions when the last broadcast matches our local selection.
@@ -119,7 +119,7 @@ final class RgbControls {
     values[2].setText(v + "%");
     hex.setText(String.format(Locale.ROOT, "#%06X", color & 0xffffff));
     GradientDrawable swatch = a.fill(color, 14);
-    swatch.setStroke(a.dp(1), a.dark ? 0x66ffffff : 0x55311d2a);
+    swatch.setStroke(a.dp(1), a.dark ? 0x66ffffff : 0x55162c2e);
     preview.setBackground(swatch);
     return color;
   }

@@ -12,6 +12,7 @@ import java.util.function.IntConsumer;
 final class FanSpeedSlider extends View {
   final int max;
   final boolean dark;
+  final int accent, track, ink;
   final ControlLift incoming;
 
   void follow(float from) {
@@ -42,6 +43,9 @@ final class FanSpeedSlider extends View {
     incoming = new ControlLift(a, this);
     this.max = max;
     dark = a.dark;
+    accent = a.GOLD;
+    track = a.CHIP;
+    ink = a.INK;
     this.preview = preview;
     this.commit = commit;
     dp = getResources().getDisplayMetrics().density;
@@ -79,7 +83,7 @@ final class FanSpeedSlider extends View {
             0,
             h * .43f,
             !dark
-                ? new int[] {0xff9860a4, 0xff754681, 0xff5b3465}
+                ? new int[] {0xff15837b, accent, 0xff005e59}
                 : new int[] {0xfff7e5ff, 0xffe2c4ed, 0xffc99ed9},
             null,
             Shader.TileMode.CLAMP);
@@ -88,7 +92,7 @@ final class FanSpeedSlider extends View {
   void number(Canvas c, int n, float x, float y, boolean active, float alpha) {
     paint.setTextSize((active ? 17 + lift : 15) * dp);
     paint.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-    paint.setColor(active == dark ? 0xff301833 : 0xfffff6ff);
+    paint.setColor(dark ? (active ? 0xff301833 : ink) : (active ? Color.WHITE : ink));
     paint.setAlpha(Math.round(255 * alpha));
     c.drawText(text(n), x, y - (paint.ascent() + paint.descent()) * .5f, paint);
   }
@@ -97,7 +101,7 @@ final class FanSpeedSlider extends View {
   protected void onDraw(Canvas c) {
     float w = getWidth(), h = getHeight(), step = w / (max + 1);
     paint.setStyle(Paint.Style.FILL);
-    paint.setColor(dark ? 0x18ffffff : 0xfff2e6e8);
+    paint.setColor(dark ? 0x18ffffff : track);
     c.drawRoundRect(0, 0, w, h, 15 * dp, 15 * dp, paint);
     paint.setTextAlign(Paint.Align.CENTER);
     for (int i = 0; i <= max; i++) {
@@ -112,7 +116,7 @@ final class FanSpeedSlider extends View {
     paint.setShader(glass);
     c.drawRoundRect(-half, -height, half, height, 14 * dp, 14 * dp, paint);
     paint.setShader(null);
-    paint.setColor(dark ? 0xfffbefff : 0xff754681);
+    paint.setColor(dark ? 0xfffbefff : accent);
     paint.setStyle(Paint.Style.STROKE);
     paint.setStrokeWidth(dp * .8f);
     c.drawRoundRect(-half, -height, half, height, 14 * dp, 14 * dp, paint);

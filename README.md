@@ -2,7 +2,7 @@
 
 FanPilot is an open-source Android remote for compatible Bluetooth ceiling fans and lights. It supports handheld remotes, room groups, local schedules, and optional phone sync over Wi-Fi. FanPilot is licensed under [GPLv3](LICENSE).
 
-[Download FanPilot for Android](https://raw.githubusercontent.com/shalakolee/FanPilot/main/downloads/FanPilot-24.apk) · [Release notes](https://github.com/shalakolee/FanPilot/releases)
+[Download FanPilot for Android](https://raw.githubusercontent.com/shalakolee/FanPilot/main/downloads/FanPilot-25.apk) · [Release notes](https://github.com/shalakolee/FanPilot/releases)
 
 **Security notice** — A user reported “Harmful app blocked” for build 4. The cause remains unresolved. The Bluetooth changes in later builds do not resolve that warning. Keep Play Protect enabled and do not proceed past a security block.
 
@@ -23,13 +23,18 @@ Start here if your fixture works with [FanLamp Pro](https://play.google.com/stor
 
 ## Screenshots
 
-FanPilot 2.12 follows Android’s light and dark appearance automatically. These screenshots use sample rooms rendered with Robolectric on Android 14. The same remote adapts to a wider screen when you unfold the phone.
+FanPilot 2.13 follows Android’s light and dark appearance automatically. These screenshots use sample rooms rendered with Robolectric on Android 14. The same remote adapts to a wider screen when you unfold the phone.
 
 <p>
   <img src="docs/screenshots/remote.png" width="30%" alt="Room remote with glass brightness dial, white temperature and fan controls">
-  <img src="docs/screenshots/light.png" width="30%" alt="Light mode with plum controls and copper highlights">
+  <img src="docs/screenshots/light.png" width="30%" alt="Light mode with teal accents and neutral controls">
   <img src="docs/screenshots/house.png" width="30%" alt="Whole-house dashboard with room power and fan controls">
 
+</p>
+
+<p>
+  <img src="docs/screenshots/unfolded-light.png" width="48%" alt="Unfolded light theme with matching rounded panels">
+  <img src="docs/screenshots/unfolded-dark.png" width="48%" alt="Unfolded dark theme with matching rounded panels">
 </p>
 
 <img src="docs/screenshots/foldable-rgb.png" width="75%" alt="Unfolded layout with room photo and RGB color sliders side by side">
@@ -76,7 +81,7 @@ Copy the report before leaving the screen. Include what physically changed. The 
 
 ## Adaptive layouts
 
-FanPilot 2.10 responds to changes in the measured window size as you fold, unfold or resize the app. You can stay in the same room. Remote stacks the photo and controls on a phone or cover screen. At 600 dp and above it places the glass dial beside the controls. On wide screens the room photo and dial stay in view while you scroll the controls. A tall split layout opens fan modes by default, with Off timer beside it. House, Settings and individual-room Scenes use two columns starting at 640 dp. Single-purpose screens stay centered. Folding or rotating restores the current tab, saved room and open timer or mode controls. This layout follows window size and does not detect a physical hinge.
+FanPilot 2.10 responds to changes in the measured window size as you fold, unfold or resize the app. You can stay in the same room. Remote stacks the photo and controls on a phone or cover screen. At 600 dp and above it places the glass dial beside the controls. On wide screens the photo and controls sit in matching rounded panels. The room photo and dial stay in view while you scroll the controls. A tall split layout opens fan modes by default, with Off timer beside it. House, Settings and individual-room Scenes use two columns starting at 640 dp. Single-purpose screens stay centered. Folding or rotating restores the current tab, saved room and open timer or mode controls. This layout follows window size and does not detect a physical hinge.
 
 ## Room controls and groups
 

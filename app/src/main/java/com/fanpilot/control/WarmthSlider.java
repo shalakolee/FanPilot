@@ -21,7 +21,7 @@ final class WarmthSlider extends SeekBar {
     super(a);
     dp = getResources().getDisplayMetrics().density;
     lift = new ControlLift(a, this);
-    outline = a.dark ? 0x88311d2a : 0xff754681;
+    outline = a.dark ? 0x88311d2a : a.GOLD;
     accent = a.GOLD;
   }
 
@@ -32,7 +32,7 @@ final class WarmthSlider extends SeekBar {
     float x = thumb.exactCenterX() + getPaddingLeft() - getThumbOffset();
     if (getLayoutDirection() == LAYOUT_DIRECTION_RTL) x = getWidth() - x;
     float t = lift.amount, y = getHeight() / 2f - 3 * dp * t, r = (10 + 4 * t) * dp;
-    paint.setColor(0x401b0c16);
+    paint.setColor(0x40000000);
     canvas.drawCircle(x, y + dp, r + dp, paint);
     paint.setColor(outline);
     canvas.drawCircle(x, y, r + 1.5f * dp, paint);

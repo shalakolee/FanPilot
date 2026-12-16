@@ -37,9 +37,11 @@ final class BrightnessDial extends View {
   private final IntConsumer change;
   private int value, initial;
   final ControlLift lift;
+  private final boolean dark;
 
   BrightnessDial(MainActivity a, int start, IntConsumer action) {
     super(a);
+    dark = a.dark;
     lift = new ControlLift(a, this);
     value = start;
     change = action;
@@ -70,20 +72,21 @@ final class BrightnessDial extends View {
     for (int i = 0; i <= 56; i++) {
       c.save();
       c.rotate(130 + 5 * i);
-      p.setColor(i * 5 <= arc ? 0xffffd394 : 0x99d4c7ce);
+      p.setColor(
+          i * 5 <= arc ? (dark ? 0xffffd394 : 0xffb7fff5) : (dark ? 0x99d4c7ce : 0x99c4d9d7));
       c.drawLine(101, 0, i % 4 == 0 ? 110 : 106, 0, p);
       c.restore();
     }
     p.setStyle(Paint.Style.STROKE);
     p.setStrokeWidth(7 + lift.amount * 2);
-    p.setColor(0x55dfccdb);
+    p.setColor((dark ? 0x55dfccdb : 0x55c8e1df));
     c.drawArc(-91, -91, 91, 91, 130, 280, false, p);
-    p.setColor(0xffffb564);
-    p.setShadowLayer(12, 0, 0, 0xffff9444);
+    p.setColor((dark ? 0xffffb564 : 0xff61e6d6));
+    p.setShadowLayer(12, 0, 0, (dark ? 0xffff9444 : 0xff079d96));
     c.drawArc(-91, -91, 91, 91, 130, arc, false, p);
     p.clearShadowLayer();
     p.setStyle(Paint.Style.FILL);
-    p.setColor(0xfffff7ed);
+    p.setColor((dark ? 0xfffff7ed : 0xfff5fffe));
     c.save();
     c.rotate(130 + arc);
     c.drawCircle(91, 0, 9, p);
@@ -98,7 +101,7 @@ final class BrightnessDial extends View {
     p.setColor(Color.WHITE);
     c.drawText("Brightness", 0, 31, p);
     p.clearShadowLayer();
-    p.setColor(0xffffc587);
+    p.setColor((dark ? 0xffffc587 : 0xffadfff3));
     p.setStrokeWidth(3);
     c.drawCircle(0, 82, 7, p);
     for (int i = 0; i < 8; i++) {

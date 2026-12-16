@@ -25,7 +25,13 @@ public class GroupTest {
         .apply();
     a.render();
     resizeWindow(a, 600, 760);
-    assertEquals(a.scroll.getHeight(), a.roomHeader.getHeight());
+    assertEquals(
+        a.scroll.getHeight() - a.scroll.getPaddingTop() - a.scroll.getPaddingBottom(),
+        a.roomHeader.getHeight());
+    android.view.View right = a.root.getChildAt(1);
+    assertEquals(a.scroll.getPaddingTop(), right.getLeft() - a.roomHeader.getRight());
+    assertTrue(a.scroll.getPaddingTop() > 0);
+    assertEquals(a.roomHeader.getWidth(), right.getWidth(), 1);
     a.scroll.scrollTo(0, 10000);
     assertTrue(a.scroll.getScrollY() > 0);
     assertEquals(a.scroll.getScrollY(), a.roomHeader.getTranslationY(), .5f);
@@ -60,6 +66,12 @@ public class GroupTest {
         a = c.get();
       }
       assertEquals(dark, a.dark);
+      if (!dark) {
+        assertEquals(a.GOLD, a.MINT);
+        assertEquals(a.GOLD, a.fanSlider.accent);
+        assertEquals(a.GOLD, a.warmthView.outline);
+        assertEquals(a.CHIP, a.fanSlider.track);
+      }
       for (String control : new String[] {"Bedroom", "Brighten", "Dim", "Next room", "Sync off"}) {
         android.widget.TextView label = (android.widget.TextView) find(a.roomHeader, control);
         assertEquals(control, a.INK, label.getCurrentTextColor());

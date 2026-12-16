@@ -1,19 +1,19 @@
 <resources>
     <style name="FanPilot" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#FFF7F3</item>
+        <item name="android:windowBackground">#F1F5F5</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
-        <item name="android:statusBarColor">#FFF7F3</item>
-        <item name="android:navigationBarColor">#FFFAF7</item>
-        <item name="android:colorAccent">#A44216</item>
+        <item name="android:statusBarColor">#F1F5F5</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:colorAccent">#006E68</item>
         <item name="android:alertDialogTheme">@style/FanPilotDialog</item>
         <item name="android:timePickerDialogTheme">@style/FanPilotDialog</item>
     </style>
     <style name="FanPilotDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
         <item name="android:windowBackground">@drawable/dialog_panel</item>
         <item name="android:colorBackground">#FFFFFF</item>
-        <item name="android:colorAccent">#A44216</item>
-        <item name="android:textColorPrimary">#311D2A</item>
-        <item name="android:textColorSecondary">#6D5664</item>
+        <item name="android:colorAccent">#006E68</item>
+        <item name="android:textColorPrimary">#162C2E</item>
+        <item name="android:textColorSecondary">#506365</item>
     </style>
 </resources>
