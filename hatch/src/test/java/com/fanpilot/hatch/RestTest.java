@@ -13,6 +13,34 @@ import org.robolectric.annotation.*;
 @Config(sdk = 34)
 public class RestTest {
   @Test
+  public void lightTimerIsIndependentOfAudio() throws Exception {
+    RestState s = new RestState();
+    s.color = 0xffaa55;
+    s.level = 48;
+    s.track = 7;
+    for (boolean wasOn : new boolean[] {false, true}) {
+      s.on = wasOn;
+      for (String button : Arrays.asList("color", "light")) {
+        int value = button.equals("color") ? 0xffaa55 : 80;
+        Rest2 receiver = new Rest2();
+        JSONObject result = null;
+        for (byte[] packet : Rest2.packets(Rest2.change(s, button, value))) {
+          assertNull(result);
+          result = receiver.receive(packet);
+        }
+        JSONObject current = result.getJSONObject("state").getJSONObject("current");
+        JSONObject color = current.getJSONObject("color");
+        assertEquals("indefinite", color.getString("until"));
+        assertFalse(color.has("duration"));
+        assertFalse(current.has("sound"));
+        if (wasOn) assertEquals(1, current.length());
+      }
+    }
+    assertFalse(Rest2.color(0, 0).has("until"));
+    assertEquals(7, s.track);
+  }
+
+  @Test
   public void rest2CommandsRoundTrip() throws Exception {
     assertTrue(Rest2.matches("RIOT\0"));
     assertTrue(Rest2.matches("HBREST2"));

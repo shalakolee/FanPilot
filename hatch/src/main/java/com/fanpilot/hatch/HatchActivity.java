@@ -246,6 +246,7 @@ public final class HatchActivity extends Activity {
         LinearLayout power = box(card, true);
         action(power, "Soft light", GOLD, () -> set("color", 0xffaa55));
         action(power, "All off", CHIP, () -> set(c, 0));
+        if (rest.busy) disable(power);
       } else if (c.equals("power"))
         a.action(
             card,

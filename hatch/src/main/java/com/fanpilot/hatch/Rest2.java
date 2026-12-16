@@ -28,13 +28,16 @@ final class Rest2 {
   }
 
   static JSONObject color(int rgb, int level) throws JSONException {
-    return new JSONObject()
+    JSONObject channels = new JSONObject()
         .put("id", level == 0 ? 9998 : 9999)
         .put("r", ((rgb >> 16) & 255) * 257)
         .put("g", ((rgb >> 8) & 255) * 257)
         .put("b", (rgb & 255) * 257)
         .put("w", 0)
         .put("i", level * 257);
+    // ShadowColor has its own timer, independent of ShadowSound.
+    if (level > 0) channels.put("until", "indefinite");
+    return channels;
   }
 
   static JSONObject change(RestState state, String control, int value) throws JSONException {
