@@ -1152,4 +1152,39 @@ public class RestTest {
     assertNull(link.target);
     prefs.edit().clear().commit();
   }
+
+  @Test
+  public void startupSwitchIsVisibleWithoutEditAndWhileConnected() {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    RestLink l = a.rest;
+    String address = device().getAddress(),
+        startup = "Connect when plugin opens",
+        back = "Reconnect on return";
+    l.connect(device());
+    l.h.removeCallbacks(l.timeout);
+    l.second = new Rest2();
+    l.state = new RestState();
+    l.busy = false;
+    l.ready();
+    l.configure(address, "Nursery", false);
+    android.widget.Switch launch = a.root.findViewWithTag(startup);
+    assertTrue(launch.isShown());
+    assertTrue(a.root.findViewWithTag(back).isShown());
+    android.bluetooth.BluetoothGatt existing = l.gatt;
+    launch.performClick();
+    assertEquals(address, l.preferred());
+    assertSame(existing, l.gatt);
+    assertEquals("Nursery", l.deviceLabel(address));
+    assertTrue(l.writes.isEmpty());
+    l.close();
+    a.render();
+    launch = a.root.findViewWithTag(startup);
+    assertTrue(launch.isShown());
+    assertTrue(launch.isChecked());
+    assertNull(a.root.findViewWithTag(back));
+    launch.performClick();
+    assertNull(l.preferred());
+    assertNull(l.gatt);
+    l.forget(address);
+  }
 }

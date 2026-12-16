@@ -64,7 +64,7 @@ final class RestLink {
   int directReads, unparsedReads;
 
   String presetReport() {
-    return "Rest Remote 0.17 · Preset check\n" + presetCounts();
+    return "Rest Remote 0.18 · Preset check\n" + presetCounts();
   }
 
   String presetCounts() {
@@ -285,6 +285,13 @@ final class RestLink {
   String preferred() {
     String address = remembered().getString("preferred", null);
     return savedDevices().contains(address) ? address : null;
+  }
+
+  void setPreferred(String address, boolean enabled) {
+    if (!savedDevices().contains(address)) return;
+    if (enabled) remembered().edit().putString("preferred", address).apply();
+    else if (address.equals(preferred())) remembered().edit().remove("preferred").apply();
+    refresh();
   }
 
   void configure(String address, String label, boolean automatic) {

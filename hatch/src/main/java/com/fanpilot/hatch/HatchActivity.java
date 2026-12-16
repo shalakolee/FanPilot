@@ -206,7 +206,7 @@ public final class HatchActivity extends Activity {
     int gutter = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 900) / 2));
     root.setPadding(gutter, dp(12), gutter, dp(32));
     label(root, "Rest Remote", 30, INK);
-    hint(root, "v0.17  ·  Hatch Rest  ·  Local Bluetooth");
+    hint(root, "v0.18  ·  Hatch Rest  ·  Local Bluetooth");
     if (draft != null) editor();
     else restPage();
     small(root, "Back to FanPilot", this::finish);
@@ -548,20 +548,43 @@ public final class HatchActivity extends Activity {
     }
   }
 
+  void connectionSwitch(LinearLayout parent, String title, boolean checked, Runnable toggle) {
+    android.widget.Switch control = new android.widget.Switch(this);
+    control.setText(title);
+    control.setTag(title);
+    control.setTextSize(15);
+    control.setTextColor(INK);
+    control.setChecked(checked);
+    control.setShowText(false);
+    control.setSwitchPadding(dp(12));
+    control.setMinHeight(dp(48));
+    control.setPadding(dp(6), dp(4), dp(6), dp(4));
+    control.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
+    control.setTrackTintList(
+        new ColorStateList(
+            new int[][] {{android.R.attr.state_checked}, {}}, new int[] {MINT, 0xff829292}));
+    control.setOnCheckedChangeListener((v, on) -> toggle.run());
+    parent.addView(control, -1, -2);
+  }
+
+  void startupSwitch(LinearLayout parent, String address) {
+    connectionSwitch(
+        parent,
+        "Connect when plugin opens",
+        address.equals(rest.preferred()),
+        () -> rest.setPreferred(address, !address.equals(rest.preferred())));
+  }
+
   void savedRows(LinearLayout card) {
     List<String> saved = rest.savedDevices();
     if (saved.isEmpty()) return;
     section(card, "Saved devices");
     for (String address : saved) {
-      boolean preferred = address.equals(rest.preferred());
+
       LinearLayout row = box(card, true);
-      TextView connect =
-          action(
-              row,
-              rest.deviceLabel(address) + (preferred ? "\nConnects on open" : ""),
-              MINT,
-              () -> reconnect(address));
+      TextView connect = action(row, rest.deviceLabel(address), MINT, () -> reconnect(address));
       ((LinearLayout.LayoutParams) connect.getLayoutParams()).weight = 3;
+      startupSwitch(card, address);
       LinearLayout editor = box(card, false);
       editor.setVisibility(View.GONE);
       action(
@@ -583,23 +606,13 @@ public final class HatchActivity extends Activity {
       name.setText(rest.deviceLabel(address));
       name.setSelectAllOnFocus(true);
       editor.addView(name, -1, dp(52));
-      android.widget.Switch automatic = new android.widget.Switch(this);
-      automatic.setText("Connect when plugin opens");
-      automatic.setTextColor(INK);
-      automatic.setChecked(preferred);
-      automatic.setShowText(false);
-      automatic.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
-      automatic.setTrackTintList(
-          new ColorStateList(
-              new int[][] {new int[] {android.R.attr.state_checked}, new int[] {}},
-              new int[] {MINT, 0xff829292}));
-      editor.addView(automatic, -1, dp(48));
       LinearLayout controls = box(editor, true);
       action(
           controls,
           "Save",
           MINT,
-          () -> rest.configure(address, name.getText().toString(), automatic.isChecked()));
+          () ->
+              rest.configure(address, name.getText().toString(), address.equals(rest.preferred())));
       TextView forget = action(controls, "Forget", CHIP, () -> {});
       forget.setOnClickListener(
           v -> {
@@ -607,8 +620,7 @@ public final class HatchActivity extends Activity {
             forget.setOnClickListener(again -> rest.forget(address));
           });
     }
-    hint(
-        card, "Tap a device to connect. Edit to rename it or choose one to connect automatically.");
+    hint(card, "Tap a device to connect. Only one device can connect automatically on launch.");
   }
 
   void restPage() {
@@ -642,13 +654,23 @@ public final class HatchActivity extends Activity {
           });
       return;
     }
+    if (s != null
+        && rest.target != null
+        && rest.savedDevices().contains(rest.target.getAddress())) {
+      startupSwitch(card, rest.target.getAddress());
+    }
     if (s != null && rest.second != null) {
-      action(
-              card,
-              rest.staying() ? "Reconnect on return · On" : "Reconnect on return · Off",
-              rest.staying() ? MINT : CHIP,
-              this::toggleReturn)
-          .setEnabled(!rest.busy);
+      connectionSwitch(
+          card,
+          "Reconnect on return",
+          rest.staying(),
+          () -> {
+            if (rest.busy) {
+              Toast.makeText(this, "Wait for the current request to finish", Toast.LENGTH_SHORT)
+                  .show();
+              render();
+            } else toggleReturn();
+          });
       hint(
           card,
           rest.staying()

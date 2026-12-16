@@ -11,7 +11,7 @@ Install FanPilot Lab on Android 12 or later. Its package and settings are separa
 
 ### Can Rest Remote control an HBREST2 directly over home Wi-Fi?
 
-No account-free local Wi-Fi control path was identified in Hatch Sleep 6.49.1 (Android build 10141). Rest Remote 0.17 uses Bluetooth for commands. The Rest itself may still use Wi-Fi for audio downloads. In addition to Bluetooth scan and connect permissions, the plugin declares a connected-device foreground service and notification permission. It has no internet permission.
+No account-free local Wi-Fi control path was identified in Hatch Sleep 6.49.1 (Android build 10141). Rest Remote 0.18 uses Bluetooth for commands. The Rest itself may still use Wi-Fi for audio downloads. In addition to Bluetooth scan and connect permissions, the plugin declares a connected-device foreground service and notification permission. It has no internet permission.
 
 Rea and DEX inspection found the following paths.
 
@@ -24,7 +24,7 @@ Rea and DEX inspection found the following paths.
 
 This was a static review of the Android app. No physical Rest or home network was available for verification. The review cannot rule out an undocumented interface on a specific firmware version. Adding a Wi-Fi transport requires evidence of a local command protocol and a way to verify the selected device. If a future transport loses its connection after a write, avoid automatically replaying the command over Bluetooth when delivery is uncertain.
 
-### Check for saved routines (Rest Remote 0.17)
+### Check for saved routines (Rest Remote 0.18)
 
 Connect and leave the touch ring alone. The plugin listens for lists in Bluetooth reports and attempts one read if the Rest advertises read support on its JSON channel. **Read preset list** repeats that check when available. No command starts or changes playback during discovery.
 
@@ -108,7 +108,7 @@ With the option off, Rest Remote keeps an established Rest 2nd Gen connection fo
 
 Rest Remote saves each verified Rest 2nd Gen or original Rest on this phone. An existing single shortcut is retained on upgrade. Tap a saved device for a direct connection without scanning. **Add another Rest** starts a scan. One device can be connected at a time.
 
-Use **Edit** beside a device to give it a room name or enable **Connect when plugin opens**, then tap **Save**. Only one device can have this setting. It applies on a fresh launch with Nearby devices permission. It skips an existing background session. **Reconnect on return** is separate and handles going out of range during a session.
+Switch on **Connect when plugin opens** under the saved device or near the top of its connected remote. The change saves immediately. Use **Edit** to rename a device. Only one device can have this setting. It applies on a fresh launch with Nearby devices permission. It skips an existing background session. **Reconnect on return** is separate and handles going out of range during a session.
 
 **Disconnect & manage devices** returns to the list. **Edit → Forget → Tap to forget** removes the saved Bluetooth address, name and automatic selection for that device. It leaves phone presets and pinned routine IDs alone. If a Bluetooth address changes, scan again and remove the old entry. A saved address cannot make an unavailable device accept connections.
 
