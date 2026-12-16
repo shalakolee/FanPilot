@@ -59,7 +59,11 @@ final class RoutineEditor {
       a.section(saved, r.name);
       a.label(
           saved,
-          time(a, r.minute) + " · " + days(r.days) + (r.enabled ? "" : " · Paused"),
+          time(a, r.minute)
+              + " · "
+              + days(r.days)
+              + (r.fadeSeconds > 0 ? " · " + r.fadeSeconds + " s fade" : "")
+              + (r.enabled ? "" : " · Paused"),
           16,
           r.enabled ? a.GOLD : a.MUTED);
       for (Step s : r.steps) a.hint(saved, a.title(s.target) + " · " + s.summary());
@@ -80,7 +84,8 @@ final class RoutineEditor {
           "Run now",
           a.CHIP,
           () -> {
-            if (r.run(a.radio)) a.note("Sending " + r.name);
+            if (r.run(SyncService.active == null ? a.radio : SyncService.active.radio))
+              a.note("Sending " + r.name);
           });
     }
     Routines.legacy(a, k);
@@ -163,6 +168,19 @@ final class RoutineEditor {
       day.setMinWidth(0);
       day.setContentDescription(DAYS[i]);
       day.setSelected((r.days & bit) != 0);
+    }
+    a.section(schedule, "Light fade");
+    LinearLayout fades = a.box(schedule, true);
+    for (int seconds : new int[] {0, 2, 10, 30}) {
+      a.action(
+              fades,
+              seconds == 0 ? "Instant" : seconds + " s",
+              r.fadeSeconds == seconds ? a.MINT : a.CHIP,
+              () -> {
+                r.fadeSeconds = seconds;
+                a.render();
+              })
+          .setSelected(r.fadeSeconds == seconds);
     }
     a.hint(
         schedule,

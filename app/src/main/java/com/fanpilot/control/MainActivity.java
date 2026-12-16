@@ -367,7 +367,7 @@ public class MainActivity extends Activity {
 
   void render() {
     String lastRoom = displayedRoom;
-    int beforeBrightness = dialView == null ? -1 : dialView.displayed();
+    int beforeBrightness = dialView == null ? -1 : dialView.raw();
     int beforeWarmth = warmthView == null ? -1 : warmthView.getProgress();
     float beforeSpeed = fanSlider == null ? -1 : fanSlider.position;
     displayedRoom = null;
@@ -498,7 +498,10 @@ public class MainActivity extends Activity {
                   ? Math.min(dp(360), Math.max(dp(132), height - dp(212)))
                   : h - dp(compact ? 110 : 136));
       BrightnessDial dial =
-          new BrightnessDial(this, prefs.getInt(k + "Brightness", 85), n -> dial(k, n));
+          new BrightnessDial(
+              this,
+              Boolean.FALSE.equals(powerState(k)) ? 0 : Tone.read(prefs, k).b,
+              n -> dial(k, n));
       FrameLayout.LayoutParams pos = new FrameLayout.LayoutParams(size, size, Gravity.CENTER);
       pos.topMargin = -dp(6);
       dial.drag = new ToneDrag(this, k, true);
@@ -742,12 +745,16 @@ public class MainActivity extends Activity {
     int w = prefs.getInt(k + "Warmth", 50);
     int next = w < 25 ? 50 : w < 75 ? 100 : 0;
     for (String id : targets(k)) radio.send(id, 33, 64, next == 100 ? 0 : 255, next == 0 ? 0 : 255);
-    if (group(k)) prefs.edit().putInt(k + "Warmth", next).apply();
+    if (group(k)) prefs.edit().remove(k + "Warmth8").putInt(k + "Warmth", next).apply();
   }
 
   void extra(String k, int command, int arg) {
     if (!radio.ready(false)) return;
-    for (String id : targets(k)) radio.send(id, command, arg, 0, 0);
+    for (String id : targets(k)) {
+      if (command == 35 && prefs.getBoolean(id + "estimate", false))
+        LightFade.routine(radio, id, 35, 1);
+      else radio.send(id, command, arg, 0, 0);
+    }
     if (command == 35) prefs.edit().remove(k + "scene").apply();
     if (command == 111 || command == 51) {
       SharedPreferences.Editor e = prefs.edit();
@@ -914,17 +921,15 @@ public class MainActivity extends Activity {
   }
 
   void saveScene(String k, String s, int fan) {
-    int b = prefs.getInt(k + "Brightness", 85), w = prefs.getInt(k + "Warmth", 50);
+    Tone saved = Tone.read(prefs, k);
     sceneEdit = null;
     if (s.startsWith("#")) {
       Set<String> list = new HashSet<>(prefs.getStringSet(k + "library", Collections.emptySet()));
       list.add(s.substring(1));
       prefs.edit().putStringSet(k + "library", list).apply();
     }
-    prefs
-        .edit()
-        .putInt(k + s + "b", b)
-        .putInt(k + s + "w", w)
+    saved
+        .save(prefs.edit(), k + s + "b", k + s + "w")
         .putInt(k + s + "f", fan)
         .remove(k + "scene")
         .apply();
@@ -934,24 +939,38 @@ public class MainActivity extends Activity {
 
   void applyScene(String k, String s) {
     if (!radio.ready(false)) return;
-    int b = prefs.getInt(k + s + "b", s.equals("Night") ? 8 : s.equals("Relax") ? 48 : 100),
-        w = prefs.getInt(k + s + "w", s.equals("Night") ? 95 : s.equals("Relax") ? 80 : 15),
-        f = prefs.getInt(k + s + "f", -1);
-    SharedPreferences.Editor e =
-        prefs
-            .edit()
-            .putString(k + "scene", s)
-            .putInt(k + "Brightness", b)
-            .putInt(k + "Warmth", w)
-            .putBoolean(k + "power", true);
-    e.apply();
-    send(k, 16);
-    tone(k);
+    Tone target =
+        Tone.read(
+            prefs,
+            k + s + "b",
+            k + s + "w",
+            s.equals("Night") ? 8 : s.equals("Relax") ? 48 : 100,
+            s.equals("Night") ? 95 : s.equals("Relax") ? 80 : 15);
+    int f = prefs.getInt(k + s + "f", -1);
+    int before = dialView == null ? -1 : dialView.raw();
+    int mix = warmthView == null ? -1 : warmthView.getProgress();
+    for (String id : targets(k))
+      if (!prefs.getBoolean(id + "estimate", false)) radio.send(id, 16, 0, 0, 0);
+    for (String id : targets(k)) {
+      Tone old = Tone.read(prefs, id);
+      boolean known = prefs.contains(id + "Brightness") || prefs.contains(id + "estimate");
+      if (!prefs.getBoolean(id + "estimate", true)) old = new Tone(1, target.w);
+      if (!id.equals(k)) prefs.edit().remove(id + "scene").putBoolean(id + "power", true).apply();
+      target.store(prefs, id);
+      if (known) LightFade.start(radio, id, old, target, 1000, 33);
+      else target.send(radio, id);
+    }
+    target.store(prefs, k);
+    prefs.edit().putString(k + "scene", s).putBoolean(k + "power", true).apply();
     if (f >= 0 && f <= maxSpeed(k)) {
       speed(k, f);
       prefs.edit().putInt(k + "speed", f).apply();
     }
     render();
+    if (dialView != null && before >= 0 && !dialView.lift.following) {
+      dialView.follow(before);
+      warmthView.follow(mix);
+    }
   }
 
   void slider(LinearLayout l, String k, String title, int def, int min) {
@@ -967,8 +986,8 @@ public class MainActivity extends Activity {
     WarmthSlider bar = warmthView = new WarmthSlider(this);
     bar.drag = new ToneDrag(this, k, false);
     bar.setMin(min);
-    bar.setMax(100);
-    bar.setProgress(v);
+    bar.setMax(255);
+    bar.setProgress(Tone.read(prefs, k).w);
     bar.setContentDescription(title);
     bar.setPadding(dp(16), 0, dp(16), 0);
     bar.setSplitTrack(false);
@@ -1017,7 +1036,7 @@ public class MainActivity extends Activity {
           }
 
           public void onProgressChanged(SeekBar s, int n, boolean user) {
-            t.setText(n + "%");
+            t.setText(Tone.percent(n) + "%");
             if (user && dragging && !bar.cancelled) bar.drag.move(n);
             else if (user && !dragging) onStopTrackingTouch(s);
           }
@@ -1030,7 +1049,12 @@ public class MainActivity extends Activity {
             }
             bar.drag.finish();
             if (radio.ready(false)) {
-              prefs.edit().putInt(k + title, s.getProgress()).remove(k + "scene").apply();
+              prefs
+                  .edit()
+                  .putInt(k + title + "8", s.getProgress())
+                  .putInt(k + title, Tone.percent(s.getProgress()))
+                  .remove(k + "scene")
+                  .apply();
               tone(k);
             }
             if (sliding()) refreshAfterSlide = true;
@@ -1040,16 +1064,13 @@ public class MainActivity extends Activity {
   }
 
   void tone(String k) {
-    int b = prefs.getInt(k + "Brightness", 85), w = prefs.getInt(k + "Warmth", 50);
+    Tone t = Tone.read(prefs, k);
     for (String id : targets(k)) {
-      radio.send(id, 33, 0, ToneDrag.channel(b, 100 - w), ToneDrag.channel(b, w));
-      if (!id.equals(k))
-        prefs
-            .edit()
-            .putInt(id + "Brightness", b)
-            .putInt(id + "Warmth", w)
-            .remove(id + "scene")
-            .apply();
+      if (!id.equals(k)) {
+        t.store(prefs, id);
+        prefs.edit().remove(id + "scene").apply();
+      }
+      t.send(radio, id);
     }
   }
 
@@ -1182,6 +1203,7 @@ public class MainActivity extends Activity {
   }
 
   void forget(String key) {
+    LightFade.cancel(key);
     replacePhoto(key, null);
     lights.remove(key);
     names.edit().remove(key).apply();
@@ -1214,7 +1236,18 @@ public class MainActivity extends Activity {
 
   void dial(String k, int n) {
     if (radio.ready(false)) {
-      prefs.edit().putInt(k + "Brightness", n).remove(k + "scene").apply();
+      if (n == 0) {
+        power(k, false);
+        return;
+      }
+      for (String id : targets(k))
+        if (!prefs.getBoolean(id + "estimate", true)) radio.send(id, 16, 0, 0, 0);
+      prefs
+          .edit()
+          .putInt(k + "Brightness8", n)
+          .putInt(k + "Brightness", Tone.brightness(n))
+          .remove(k + "scene")
+          .apply();
       tone(k);
     }
     if (sliding()) refreshAfterSlide = true;
@@ -2772,6 +2805,8 @@ public class MainActivity extends Activity {
                       prefs
                           .edit()
                           .putStringSet(k + "library", new HashSet<>(looks))
+                          .remove(k + s + "b8")
+                          .remove(k + s + "w8")
                           .remove(k + s + "b")
                           .remove(k + s + "w")
                           .remove(k + s + "f")

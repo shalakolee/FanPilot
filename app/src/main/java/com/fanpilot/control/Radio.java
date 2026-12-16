@@ -98,6 +98,13 @@ class Radio {
   }
 
   void send(String key, int cmd, int a, int x, int y) {
+    if (cmd == 9
+        || cmd == 16
+        || cmd == 17
+        || cmd == 33
+        || cmd == 35
+        || cmd == 111
+        || cmd >= 4 && cmd <= 7) LightFade.cancel(key);
     sendAs(key, key, cmd, a, x, y);
   }
 
@@ -455,6 +462,7 @@ class Radio {
   }
 
   void stop() {
+    LightFade.stop(this);
     stopScan();
     clearPairing();
     queue.clear();

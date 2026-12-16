@@ -145,9 +145,6 @@ final class HomeState {
         } else if (cmd == 33 && a == 0) {
           if (x + y == 0) return;
           fields = new int[] {1, 2};
-          if (heard)
-            e.putInt(id + "Brightness", Math.min(100, Math.round((x + y) / 2.55f)))
-                .putInt(id + "Warmth", Math.round(100f * y / (x + y)));
         } else {
           if (cmd == 33 && a != 20 && a != 40 && a != 24 && a != 36) return;
           boolean brightness = cmd == 4 || cmd == 5 || cmd == 33 && (a == 20 || a == 40);
@@ -168,9 +165,15 @@ final class HomeState {
         || cmd == 33 && a != 0
         || cmd >= 4 && cmd <= 7) e.remove(id + "scene");
     for (int field : fields) {
+      if (field <= 2 && heard) LightFade.cancel(id);
+      if (field == 1 && (heard || cmd == 35)) e.remove(id + "Brightness8");
+      if (field == 2 && (heard || cmd == 35 || a == 64)) e.remove(id + "Warmth8");
       if (field <= 2) e.putBoolean(id + "nightActive", cmd == 35);
       if (field == 3) e.putBoolean(id + "normalActive", cmd == 51 && a == 0);
     }
+    if (heard && cmd == 33 && a == 0 && x + y > 0)
+      new Tone(Math.min(255, x + y), Math.round(255f * y / (x + y)))
+          .save(e, id + "Brightness", id + "Warmth");
     PhoneSync.stamp(e, id, now, fields);
     e.putString(id + "origin", heard ? "Remote" : "This phone")
         .putLong(id + "changed", now)

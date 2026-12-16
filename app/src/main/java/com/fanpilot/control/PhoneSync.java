@@ -94,7 +94,11 @@ final class PhoneSync extends Thread {
       long old = p.getLong(id + "stamp" + i, 0);
       if (time < old || time == old && v <= value(p, id, i)) continue;
       String k = id + FIELDS[i];
-      if (i <= 2) e.remove(id + "nightActive");
+      if (i <= 2) {
+        LightFade.cancel(id);
+        e.remove(id + "nightActive");
+      }
+      if (i == 1 || i == 2) e.remove(k + "8");
       if (i == 3) {
         if (v > p.getInt(id + "max", 6) && v <= 6) continue;
         e.remove(id + "normalActive").remove(id + "mode").remove(id + "ramp");

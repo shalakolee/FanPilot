@@ -48,7 +48,7 @@ final class BrightnessDial extends View {
     change = action;
     setFocusable(true);
     setContentDescription("Brightness");
-    setStateDescription(start + "%");
+    setStateDescription(displayed() + "%");
   }
 
   @Override
@@ -67,7 +67,7 @@ final class BrightnessDial extends View {
     p.setShader(edge);
     c.drawCircle(0, 0, 115, p);
     p.setShader(null);
-    float arc = 280f * (value - 1) / 99;
+    float arc = 280f * value / 255;
     p.setStrokeCap(Paint.Cap.ROUND);
     p.setStrokeWidth(1.6f);
     for (int i = 0; i <= 56; i++) {
@@ -96,7 +96,7 @@ final class BrightnessDial extends View {
     p.setTextAlign(Paint.Align.CENTER);
     p.setTypeface(Typeface.DEFAULT_BOLD);
     p.setTextSize(47 + lift.amount * 3);
-    c.drawText(value + "%", 0, 6, p);
+    c.drawText(displayed() + "%", 0, 6, p);
     p.setTypeface(Typeface.DEFAULT);
     p.setTextSize(16);
     p.setColor(Color.WHITE);
@@ -111,12 +111,16 @@ final class BrightnessDial extends View {
     }
   }
 
-  static int percent(float x, float y) {
+  static int position(float x, float y) {
     double degrees = (Math.toDegrees(Math.atan2(y, x)) + 230) % 360;
-    return degrees > 320 ? 1 : Math.min(100, 1 + (int) Math.round(degrees * 99 / 280));
+    return degrees > 320 ? 0 : Math.min(255, (int) Math.round(degrees * 255 / 280));
   }
 
   int displayed() {
+    return Tone.brightness(value);
+  }
+
+  int raw() {
     return value;
   }
 
@@ -125,8 +129,8 @@ final class BrightnessDial extends View {
   }
 
   void set(int n) {
-    value = Math.max(1, Math.min(n, 100));
-    setStateDescription(value + "%");
+    value = Math.max(0, Math.min(n, 255));
+    setStateDescription(displayed() + "%");
     invalidate();
   }
 
@@ -156,7 +160,7 @@ final class BrightnessDial extends View {
         return true;
     }
     if (Math.hypot(x, y) > getWidth() * .21f && !(y > 0 && Math.abs(x) < 0.8 * y))
-      set(percent(x, y));
+      set(position(x, y));
     if (e.getActionMasked() == MotionEvent.ACTION_MOVE) drag.move(value);
     if (e.getActionMasked() == MotionEvent.ACTION_UP) {
       getParent().requestDisallowInterceptTouchEvent(false);
@@ -185,7 +189,7 @@ final class BrightnessDial extends View {
     if (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT) {
       lift.stop();
       lift.amount = 0;
-      set(value + (key == KeyEvent.KEYCODE_DPAD_LEFT ? -5 : 5));
+      set(value + (key == KeyEvent.KEYCODE_DPAD_LEFT ? -13 : 13));
       change.accept(value);
       return true;
     }
@@ -197,7 +201,7 @@ final class BrightnessDial extends View {
     super.onInitializeAccessibilityNodeInfo(n);
     n.setClassName("android.widget.SeekBar");
     n.setScrollable(true);
-    n.setRangeInfo(new AccessibilityNodeInfo.RangeInfo(0, 1, 100, value));
+    n.setRangeInfo(new AccessibilityNodeInfo.RangeInfo(0, 0, 100, displayed()));
     n.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS);
     n.addAction(4096);
     n.addAction(8192);
@@ -209,11 +213,11 @@ final class BrightnessDial extends View {
       lift.stop();
       lift.amount = 0;
     }
-    if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) set(value + 5);
-    else if (action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) set(value - 5);
+    if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) set(value + 13);
+    else if (action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) set(value - 13);
     else if (action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId()
         && args != null)
-      set(Math.round(args.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE)));
+      set(Math.round(2.55f * args.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE)));
     else return super.performAccessibilityAction(action, args);
     change.accept(value);
     return true;

@@ -11,6 +11,109 @@ import org.robolectric.annotation.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
 public class GroupTest {
+  @Test
+  public void sceneFadesToExactMixAndZeroKeepsMemory() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    a.saveFixture("a", "Office");
+    a.prefs.edit().putBoolean("aestimate", true).apply();
+    new Tone(201, 1).store(a.prefs, "a");
+    new Tone(101, 255).save(a.prefs.edit(), "aRelaxb", "aRelaxw").apply();
+    List<String> events = new ArrayList<>();
+    a.radio =
+        new Radio(a) {
+          boolean ready(boolean scan) {
+            return true;
+          }
+
+          boolean preview(String id, int pass, int x, int y) {
+            events.add("preview");
+            return true;
+          }
+
+          void send(String id, int cmd, int arg, int x, int y) {
+            events.add(cmd + "/" + x + "/" + y);
+          }
+        };
+    a.applyScene("a", "Relax");
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(
+        1300, java.util.concurrent.TimeUnit.MILLISECONDS);
+    assertTrue(events.contains("preview"));
+    assertEquals("33/0/101", events.get(events.size() - 1));
+    a.dial("a", 0);
+    assertEquals("17/0/0", events.get(events.size() - 1));
+    assertEquals(101, Tone.read(a.prefs, "a").b);
+  }
+
+  @Test
+  public void preciseMixAndPersistence() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    for (int b = 0; b <= 255; b++)
+      for (int w = 0; w <= 255; w++) {
+        Tone t = new Tone(b, w);
+        assertEquals(b, t.cool() + t.warm());
+        if (b == 255) assertEquals(w, t.warm());
+      }
+    for (int n = 0; n <= 100; n++) assertEquals(n, Tone.percent(Tone.raw(n)));
+    a.saveFixture("a", "Office");
+    new Tone(127, 129).store(a.prefs, "a");
+    a.render();
+    assertEquals(127, a.dialView.raw());
+    assertEquals(129, a.warmthView.getProgress());
+    a.saveScene("a", "Focus", -1);
+    new Tone(128, 128).store(a.prefs, "a");
+    assertEquals(127, Tone.read(a.prefs, "aFocusb", "aFocusw", 0, 0).b);
+    a.radio.state.apply("a", 33, 0, 128, 1, true);
+    assertEquals(129, Tone.read(a.prefs, "a").b);
+    assertEquals(1, Tone.read(a.prefs, "a").warm());
+    a.radio.state.apply("a", 35, 0, 0, 0, true);
+    assertEquals(26, Tone.read(a.prefs, "a").b);
+  }
+
+  @Test
+  public void routineFadeEndsOnceAndCanBeInterrupted() throws Exception {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    a.saveFixture("a", "Office");
+    a.prefs.edit().putBoolean("aestimate", true).apply();
+    List<Integer> steps = new ArrayList<>(), finals = new ArrayList<>();
+    Radio r =
+        new Radio(a) {
+          boolean ready(boolean listen) {
+            return true;
+          }
+
+          boolean preview(String id, int pass, int x, int y) {
+            steps.add(x + y);
+            return true;
+          }
+
+          void send(String id, int cmd, int arg, int x, int y) {
+            finals.add(cmd);
+          }
+        };
+    Routine plan = new Routine();
+    Routine.Step step = new Routine.Step("a");
+    step.light = 2;
+    plan.steps.add(step);
+    plan.fadeSeconds = 2;
+    org.json.JSONArray old = new org.json.JSONArray(plan.encode());
+    old.remove(7);
+    assertEquals(0, Routine.decode(old.toString()).fadeSeconds);
+    assertTrue(Routine.decode(plan.encode()).run(r));
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(
+        1100, java.util.concurrent.TimeUnit.MILLISECONDS);
+    assertTrue(steps.size() > 3);
+    assertTrue(steps.get(0) > steps.get(steps.size() - 1));
+    assertTrue(finals.isEmpty());
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(
+        1100, java.util.concurrent.TimeUnit.MILLISECONDS);
+    assertEquals(Arrays.asList(17), finals);
+    plan.run(r);
+    r.state.apply("a", 16, 0, 0, 0, true);
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(
+        2500, java.util.concurrent.TimeUnit.MILLISECONDS);
+    assertEquals(Arrays.asList(17), finals);
+  }
+
   static class DragRadio extends Radio {
     List<String> previews = new ArrayList<>(), commits = new ArrayList<>();
 
@@ -46,10 +149,10 @@ public class GroupTest {
     touch(dial, 2, 370, 200);
     touch(dial, 2, 370, 200);
     assertEquals(1, r.previews.size());
-    assertEquals("a/0/" + ToneDrag.channel(dial.displayed(), 100), r.previews.get(0));
+    assertEquals("a/0/" + dial.raw(), r.previews.get(0));
     assertEquals(50, a.prefs.getInt("aBrightness", 0));
     assertTrue(r.commits.isEmpty());
-    touch(dial, 1, 198, 30);
+    touch(dial, 1, 200, 30);
     assertEquals(50, dial.displayed());
     assertEquals(Arrays.asList("a/0/128"), r.commits);
   }
@@ -93,7 +196,7 @@ public class GroupTest {
     assertEquals(2, r.previews.size());
     assertNotEquals(r.previews.get(0).charAt(0), r.previews.get(1).charAt(0));
     assertTrue(drag.finish());
-    a.dial(MainActivity.ALL, 100);
+    a.dial(MainActivity.ALL, 255);
     assertTrue(r.commits.containsAll(Arrays.asList("a/255/0", "b/255/0")));
   }
 
@@ -513,7 +616,7 @@ public class GroupTest {
     a.applyScene("@g", "Relax");
     assertEquals(Arrays.asList("a/16/0", "b/16/0", "a/33/24", "b/33/24", "a/49/3", "b/49/5"), sent);
     sent.clear();
-    a.dial("@g", 72);
+    a.dial("@g", Tone.raw(72));
     assertEquals(2, sent.size());
     assertEquals(72, a.prefs.getInt("bBrightness", 0));
     sent.clear();
@@ -523,9 +626,9 @@ public class GroupTest {
     assertEquals(Collections.singletonList("b"), a.targets("@g"));
     a.forget("@g");
     assertEquals(2, a.devices().size());
-    assertEquals(51, BrightnessDial.percent(0, -1));
-    assertEquals(1, BrightnessDial.percent(-0.8f, 1));
-    assertEquals(100, BrightnessDial.percent(0.8f, 1));
+    assertEquals(128, BrightnessDial.position(0, -1));
+    assertEquals(0, BrightnessDial.position(-0.8f, 1));
+    assertEquals(255, BrightnessDial.position(0.8f, 1));
   }
 
   static byte[] bytes(String hex) {
@@ -1569,11 +1672,12 @@ public class GroupTest {
     d.lift.animation.setCurrentPlayTime(175);
     w.lift.animation.setCurrentPlayTime(175);
     assertTrue(d.displayed() > 10 && d.displayed() < 75 && d.lift.amount > .7f);
-    assertTrue(w.getProgress() > 30 && w.getProgress() < 50 && w.lift.amount > .7f);
+    assertTrue(
+        w.getProgress() > Tone.raw(30) && w.getProgress() < Tone.raw(50) && w.lift.amount > .7f);
     d.lift.animation.end();
     w.lift.animation.end();
     assertEquals(10, d.displayed());
-    assertEquals(50, w.getProgress());
+    assertEquals(Tone.raw(50), w.getProgress());
   }
 
   @Test

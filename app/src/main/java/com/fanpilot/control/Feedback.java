@@ -81,7 +81,7 @@ final class Feedback {
             ui.getSystemService(ClipboardManager.class)
                 .setPrimaryClip(
                     ClipData.newPlainText(
-                        "FanPilot", "FanPilot 2.16 · " + modes[mode] + "\n" + result));
+                        "FanPilot", "FanPilot 2.17 · " + modes[mode] + "\n" + result));
             Toast.makeText(ui, "Report copied", Toast.LENGTH_SHORT).show();
           });
       ui.small(
@@ -184,6 +184,7 @@ final class Feedback {
             if (mode == 1)
               ui.prefs
                   .edit()
+                  .remove(key + "Brightness8")
                   .putInt(key + "Brightness", trial % 2 == 0 ? 25 : 75)
                   .remove(key + "scene")
                   .apply();

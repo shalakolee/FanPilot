@@ -11,7 +11,7 @@ final class Routine {
   static final int[] COMMAND = {0, 16, 17, 35};
   static final int KEEP = -1, SLEEP = -2, BREEZE = -3;
   String id = UUID.randomUUID().toString(), name = "";
-  int minute = 1200, days = 127;
+  int minute = 1200, days = 127, fadeSeconds;
   boolean enabled = true, advanced;
   final List<Step> steps = new ArrayList<>();
 
@@ -53,6 +53,7 @@ final class Routine {
         .put(enabled)
         .put(advanced)
         .put(actions)
+        .put(fadeSeconds)
         .toString();
   }
 
@@ -67,6 +68,7 @@ final class Routine {
       r.days = json.getInt(3);
       r.enabled = json.getBoolean(4);
       r.advanced = json.getBoolean(5);
+      r.fadeSeconds = Math.max(0, Math.min(60, json.optInt(7, 0)));
       if (r.minute < -2 || r.minute >= 1440 || r.days < 0 || r.days > 127) return null;
       JSONArray actions = json.getJSONArray(6);
       for (int i = 0; i < actions.length(); i++) {
@@ -171,7 +173,7 @@ final class Routine {
     }
     for (Step s : commands.values()) {
       String k = s.target;
-      if (s.light != 0) radio.send(k, COMMAND[s.light], 0, 0, 0);
+      if (s.light != 0) LightFade.routine(radio, k, COMMAND[s.light], fadeSeconds);
       if (s.fan != KEEP) {
         radio.state.prefs.edit().remove(k + "ramp").apply();
         if (s.fan < 0) radio.send(k, 51, s.fan == SLEEP ? 1 : 2, 0, 0);
