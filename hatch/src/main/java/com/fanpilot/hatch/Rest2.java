@@ -9,9 +9,12 @@ import org.json.*;
 // Experimental HBREST2. Only light/audio fields are exposed, never arbitrary JSON.
 final class Rest2 {
   static final UUID SERVICE = RestLink.uuid("02340000"),
+      UART = RestLink.uuid("02340002"),
       WRITE = RestLink.uuid("02340003"),
       NOTIFY = RestLink.uuid("02340004"),
       DIS = UUID.fromString("0000180a-0000-1000-8000-00805f9b34fb"),
+      FIRMWARE = UUID.fromString("00002a26-0000-1000-8000-00805f9b34fb"),
+      HARDWARE = UUID.fromString("00002a27-0000-1000-8000-00805f9b34fb"),
       MODEL = UUID.fromString("00002a24-0000-1000-8000-00805f9b34fb"),
       CCC = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
   static final int[] IDS = {
@@ -74,6 +77,11 @@ final class Rest2 {
   }
 
   static JSONObject change(RestState state, String control, int value) throws JSONException {
+    return change(state, control, value, false);
+  }
+
+  static JSONObject change(RestState state, String control, int value, boolean adjust)
+      throws JSONException {
     if (value < 0 || value > (control.equals("color") ? 0xffffff : 255))
       throw new IllegalArgumentException();
     JSONObject current = new JSONObject();
@@ -101,15 +109,19 @@ final class Rest2 {
       case "timed":
         if (value != 48) throw new IllegalArgumentException();
         current.put("color", color(0xffaa55, value).put("until", "duration").put("duration", 120));
-        if (!state.on)
+        if (!adjust && !state.on)
           current.put("playing", "remote").put("paused", false).put("step", 0).put("srId", 0);
         break;
-      case "color":
       case "light":
-        int rgb = control.equals("color") ? value : state.color;
-        int level = control.equals("light") ? value : state.level == 0 ? 48 : state.level;
-        current.put("color", color(level == 0 ? 0 : rgb, level));
-        if (!state.on && level > 0)
+        current.put("color", new JSONObject().put("i", value * 257));
+        break;
+      case "color":
+        int level = state.level == 0 ? 48 : state.level;
+        JSONObject channels = color(value, level);
+        channels.remove("until");
+        if (adjust) channels.remove("i");
+        current.put("color", channels);
+        if (!adjust && !state.on)
           current.put("playing", "remote").put("paused", false).put("step", 0).put("srId", 0);
         break;
       case "sound":
@@ -118,13 +130,10 @@ final class Rest2 {
                 .put("id", soundId(value))
                 .put("mute", false)
                 .put("until", "indefinite");
-        if (value != 0) sound.put("v", Math.min(65535, state.volume * 257));
-        current
-            .put("playing", "remote")
-            .put("paused", false)
-            .put("step", value == 0 ? 0 : 1)
-            .put("srId", 0)
-            .put("sound", sound);
+        if (!adjust && value != 0) sound.put("v", Math.min(65535, state.volume * 257));
+        current.put("sound", sound);
+        if (!adjust && !state.on && value != 0)
+          current.put("playing", "remote").put("step", 0).put("srId", 0);
         break;
       default:
         throw new IllegalArgumentException();

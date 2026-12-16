@@ -20,7 +20,41 @@ final class RestLink {
   final Handler h = new Handler(Looper.getMainLooper());
   final Map<String, BluetoothDevice> found = new LinkedHashMap<>();
   BluetoothGatt gatt;
-  BluetoothGattCharacteristic feedback, tx;
+  BluetoothGattCharacteristic feedback, tx, uart;
+  boolean adjust, skipVersions;
+  BluetoothGattCharacteristic reading;
+  String firmware, hardware;
+
+  void prepare(BluetoothGatt g, boolean afterFirmware) {
+    BluetoothGattService info = g.getService(Rest2.DIS);
+    if (info != null && !skipVersions) {
+      UUID[] ids = {Rest2.FIRMWARE, Rest2.HARDWARE};
+      for (int i = afterFirmware ? 1 : 0; i < ids.length; i++) {
+        BluetoothGattCharacteristic c = info.getCharacteristic(ids[i]);
+        if (c == null || (c.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) == 0)
+          continue;
+        try {
+          if (g.readCharacteristic(c)) {
+            reading = c;
+            return;
+          }
+        } catch (RuntimeException ignored) {
+        }
+      }
+    }
+    subscribe(g);
+  }
+
+  static String revision(byte[] data) {
+    if (data == null || data.length > 64) return null;
+    String version = new String(data, StandardCharsets.UTF_8).trim();
+    return version.matches("[a-zA-Z0-9 ._+/-]{1,48}") ? version : null;
+  }
+
+  boolean uartEnabled, uartPending, skipUart;
+  int uartCount, jsonCount;
+  RestReports reports = new RestReports();
+
   ScanCallback scan;
   RestState state;
   boolean busy;
@@ -48,7 +82,15 @@ final class RestLink {
     h.removeCallbacks(timeout);
     if ("OK".equalsIgnoreCase(result)) {
       if (pendingPreset != null) state = pendingPreset.state();
-      else state.change(pending, pendingValue);
+      else if ("routine".equals(pending)) {
+        state.on = true;
+        adjust = true;
+      } else {
+        int level = state.level;
+        state.change(pending, pendingValue);
+        if (adjust && "color".equals(pending)) state.level = level;
+      }
+      if (pendingPreset != null || "power".equals(pending)) adjust = false;
       if (trial != null && trial.markedOff) state.lightWentOut();
       message = "Rest acknowledged · Check the device";
     } else if (result == null) {
@@ -61,6 +103,7 @@ final class RestLink {
           result == null
               ? "No acknowledgment"
               : "OK".equalsIgnoreCase(result) ? "Acknowledged" : "Declined";
+    reports.flush(state);
     pendingPreset = null;
     pending = null;
     busy = false;
@@ -115,6 +158,8 @@ final class RestLink {
   }
 
   void lost(String reason) {
+    if (uartPending) skipUart = true;
+    if (reading != null) skipVersions = true;
     lastDrop = reason;
     resetLink();
     if (target == null || retries >= 3) {
@@ -137,6 +182,23 @@ final class RestLink {
       if (!gatt.writeCharacteristic(tx)) error("Rest did not accept a Bluetooth write.");
     } catch (RuntimeException e) {
       error("Bluetooth unavailable.");
+    }
+  }
+
+  // Android serializes descriptor writes. The optional text channel is enabled
+  // only after the required JSON channel has acknowledged its subscription.
+  boolean startUart(BluetoothGatt g) {
+    if (skipUart
+        || uart == null
+        || (uart.getProperties() & BluetoothGattCharacteristic.PROPERTY_NOTIFY) == 0) return false;
+    try {
+      BluetoothGattDescriptor d = uart.getDescriptor(Rest2.CCC);
+      if (d == null || !g.setCharacteristicNotification(uart, true)) return false;
+      d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+      uartPending = g.writeDescriptor(d);
+      return uartPending;
+    } catch (RuntimeException unavailable) {
+      return false;
     }
   }
 
@@ -175,6 +237,8 @@ final class RestLink {
     target = null;
     retries = 0;
     lastDrop = "";
+    skipUart = false;
+    skipVersions = false;
     resetLink();
   }
 
@@ -190,6 +254,13 @@ final class RestLink {
     BluetoothGatt old = gatt;
     gatt = null;
     second = null;
+    adjust = false;
+    reading = null;
+    firmware = hardware = null;
+    uart = null;
+    uartCount = jsonCount = 0;
+    uartPending = uartEnabled = false;
+    reports = new RestReports();
     lastPlayback = null;
     pendingPreset = null;
     pending = null;
@@ -289,14 +360,18 @@ final class RestLink {
   }
 
   void applyPreset(RestPreset preset) {
-    if (second != null && preset != null) send("preset", 0, preset);
+    if (second != null && preset != null) send("preset", 0, preset, 0);
   }
 
   void write(String control, int value) {
-    send(control, value, null);
+    send(control, value, null, 0);
   }
 
-  private void send(String control, int value, RestPreset preset) {
+  void playRoutine(long id) {
+    if (second != null && reports.routines.contains(id)) send("routine", 0, null, id);
+  }
+
+  private void send(String control, int value, RestPreset preset, long routineId) {
     if (busy || state == null || gatt == null) return;
     boolean lightOnly = second != null && "power".equals(control) && value == 1;
     trial =
@@ -305,7 +380,12 @@ final class RestLink {
     if (second != null) {
       try {
         writes.addAll(
-            Rest2.packets(preset == null ? Rest2.change(state, control, value) : preset.request()));
+            Rest2.packets(
+                routineId > 0
+                    ? reports.play(routineId)
+                    : preset == null
+                        ? Rest2.change(state, control, value, adjust)
+                        : preset.request()));
         pendingPreset = preset;
         pending = control;
         pendingValue = value;
@@ -327,6 +407,42 @@ final class RestLink {
     } catch (RuntimeException e) {
       error("Bluetooth unavailable.");
     }
+  }
+
+  // Keep no raw text. A UART line cannot acknowledge a JSON write.
+  void receiveText(byte[] data) {
+    if (data.length == 0 || data.length > 4096) return;
+    uartCount++;
+    String line = new String(data, StandardCharsets.UTF_8).trim();
+    if (line.startsWith("{") && line.endsWith("}")) {
+      try {
+        observe(new org.json.JSONObject(line));
+      } catch (org.json.JSONException ignored) {
+      }
+    }
+  }
+
+  void observe(org.json.JSONObject obj) {
+    if (obj == null) return;
+    if (trial != null) trial.observe(obj, SystemClock.elapsedRealtime());
+    if (reports.accept(obj, busy ? null : state)) {
+      String mode = Rest2.playbackReport(obj);
+      if (mode != null) {
+        lastPlayback = mode;
+        adjust = "routine".equals(reports.mode);
+      }
+      if (!busy && app.draft == null) update.run();
+    }
+  }
+
+  void receiveJson(byte[] packet) {
+    org.json.JSONObject obj = second.receive(packet);
+    if (obj == null) return;
+    jsonCount++;
+    observe(obj);
+    if (pending == null || !sentLast || !obj.has("result") || obj.has("wifiStatus")) return;
+    reply = obj.optString("result");
+    if (h.hasCallbacks(noReply)) complete(reply);
   }
 
   final BluetoothGattCallback callbacks =
@@ -360,6 +476,7 @@ final class RestLink {
                   BluetoothGattService dis = g.getService(Rest2.DIS);
                   BluetoothGattCharacteristic model =
                       dis == null ? null : dis.getCharacteristic(Rest2.MODEL);
+                  uart = riot.getCharacteristic(Rest2.UART);
                   tx = riot.getCharacteristic(Rest2.WRITE);
                   feedback = riot.getCharacteristic(Rest2.NOTIFY);
                   if (model == null
@@ -397,12 +514,29 @@ final class RestLink {
 
         public void onCharacteristicRead(
             BluetoothGatt g, BluetoothGattCharacteristic c, int status) {
-          byte[] v = c.getValue();
+          onCharacteristicRead(g, c, c.getValue(), status);
+        }
+
+        public void onCharacteristicRead(
+            BluetoothGatt g, BluetoothGattCharacteristic c, byte[] data, int status) {
+          byte[] v = data == null ? null : data.clone();
           RestState result = status == 0 ? RestState.read(v) : null;
           h.post(
               () -> {
                 if (g != gatt) return;
-                if (c.getUuid().equals(Rest2.MODEL)) {
+                if (c == reading) {
+                  reading = null;
+                  String rev = status == 0 ? revision(v) : null;
+                  if (c.getUuid().equals(Rest2.FIRMWARE)) {
+                    firmware = rev;
+                    prepare(g, true);
+                  } else {
+                    hardware = rev;
+                    subscribe(g);
+                  }
+                  return;
+                }
+                if (c.getUuid().equals(Rest2.MODEL) && second == null) {
                   if (status != 0
                       || v == null
                       || !Rest2.matches(new String(v, StandardCharsets.UTF_8))) {
@@ -410,7 +544,7 @@ final class RestLink {
                     return;
                   }
                   second = new Rest2();
-                  subscribe(g);
+                  prepare(g, false);
                   return;
                 }
                 if (feedback != c) return;
@@ -441,10 +575,17 @@ final class RestLink {
           h.post(
               () -> {
                 if (g != gatt || second == null || !Rest2.CCC.equals(desc.getUuid())) return;
-                if (status != 0) {
-                  error("Rest did not allow notifications.");
-                  return;
-                }
+                if (state != null) return;
+                if (desc.getCharacteristic() == feedback && !uartPending) {
+                  if (status != 0) {
+                    error("Rest did not allow notifications.");
+                    return;
+                  }
+                  if (startUart(g)) return;
+                } else if (desc.getCharacteristic() == uart && uartPending) {
+                  uartPending = false;
+                  uartEnabled = status == 0;
+                } else return;
                 h.removeCallbacks(timeout);
                 ready();
                 state = new RestState();
@@ -452,6 +593,7 @@ final class RestLink {
                 state.color = 0xffaa55;
                 state.volume = 26;
                 state.track = -1;
+                reports.flush(state);
                 busy = false;
                 message = "Rest 2nd Gen · Connected";
                 update.run();
@@ -459,26 +601,18 @@ final class RestLink {
         }
 
         public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) {
-          byte[] data = c.getValue();
+          onCharacteristicChanged(g, c, c.getValue());
+        }
+
+        public void onCharacteristicChanged(
+            BluetoothGatt g, BluetoothGattCharacteristic c, byte[] data) {
           if (data == null) return;
           byte[] copy = data.clone();
           h.post(
               () -> {
-                if (g != gatt || second == null || c != feedback) return;
-                org.json.JSONObject obj = second.receive(copy);
-                if (obj != null && trial != null) trial.observe(obj, SystemClock.elapsedRealtime());
-                String reported = Rest2.playbackReport(obj);
-                if (reported != null && !reported.equals(lastPlayback)) {
-                  lastPlayback = reported;
-                  if (!busy && app.draft == null) update.run();
-                }
-                if (pending == null
-                    || !sentLast
-                    || obj == null
-                    || !obj.has("result")
-                    || obj.has("wifiStatus")) return;
-                reply = obj.optString("result");
-                if (h.hasCallbacks(noReply)) complete(reply);
+                if (g != gatt || second == null) return;
+                if (c == uart && uartEnabled) receiveText(copy);
+                else if (c == feedback) receiveJson(copy);
               });
         }
 

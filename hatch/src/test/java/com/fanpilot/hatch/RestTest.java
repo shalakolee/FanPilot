@@ -13,6 +13,140 @@ import org.robolectric.annotation.*;
 @Config(sdk = 34)
 public class RestTest {
   @Test
+  public void descriptorResultsAndStaleConnectionIsolation() {
+    RestLink l = Robolectric.buildActivity(HatchActivity.class).setup().get().rest;
+    for (int status : new int[] {0, 5}) {
+      l.connect(device());
+      android.bluetooth.BluetoothGatt old = l.gatt;
+      l.second = new Rest2();
+      l.uartPending = true;
+      l.uart = new android.bluetooth.BluetoothGattCharacteristic(Rest2.UART, 16, 0);
+      android.bluetooth.BluetoothGattDescriptor d =
+          new android.bluetooth.BluetoothGattDescriptor(Rest2.CCC, 16);
+      l.uart.addDescriptor(d);
+      l.callbacks.onDescriptorWrite(old, d, status);
+      advance(50);
+      assertNotNull(l.state);
+      assertEquals(status == 0, l.uartEnabled);
+      l.callbacks.onCharacteristicChanged(old, l.uart, new byte[] {65});
+      advance(50);
+      assertEquals(status == 0 ? 1 : 0, l.uartCount);
+      l.close();
+      l.callbacks.onCharacteristicChanged(old, d.getCharacteristic(), new byte[] {65});
+      advance(50);
+      assertEquals(0, l.uartCount);
+    }
+    assertEquals("1.2.3", RestLink.revision("1.2.3".getBytes()));
+    assertNull(RestLink.revision(new byte[120]));
+  }
+
+  private JSONObject report(JSONObject current) throws Exception {
+    return new JSONObject()
+        .put("state", new JSONObject().put("reported", new JSONObject().put("current", current)));
+  }
+
+  @Test
+  public void adjustRoutineDoesNotRestartPlaybackOrResetOtherChannels() throws Exception {
+    RestState state = new RestState();
+    for (String button : Arrays.asList("color", "sound", "light", "volume")) {
+      JSONObject current =
+          Rest2.change(state, button, button.equals("sound") ? 7 : 22, true)
+              .getJSONObject("state")
+              .getJSONObject("current");
+      assertEquals(1, current.length());
+      if (button.equals("color")) {
+        assertFalse(current.getJSONObject("color").has("i"));
+        assertFalse(current.getJSONObject("color").has("until"));
+      }
+      if (button.equals("sound")) assertFalse(current.getJSONObject("sound").has("v"));
+      if (button.equals("light")) assertEquals(1, current.getJSONObject("color").length());
+      if (button.equals("volume")) assertEquals(1, current.getJSONObject("sound").length());
+    }
+  }
+
+  @Test
+  public void onlyReportedRoutineIdsAreEligible() throws Exception {
+    RestReports reports = new RestReports();
+    RestState state = new RestState();
+    JSONObject routine =
+        new JSONObject().put("srId", 9000000000L).put("playing", "routine").put("step", 2);
+    assertFalse(
+        reports.accept(
+            new JSONObject().put("state", new JSONObject().put("current", routine)), state));
+    assertThrows(IllegalArgumentException.class, () -> reports.play(9000000000L));
+    assertTrue(reports.accept(report(routine), state));
+    assertTrue(state.on);
+    JSONObject play = reports.play(9000000000L).getJSONObject("state").getJSONObject("current");
+    assertEquals("routine", play.getString("playing"));
+    assertEquals(9000000000L, play.getLong("srId"));
+    assertEquals(1, play.getInt("step"));
+    assertEquals(3, play.length());
+  }
+
+  @Test
+  public void feedbackWinsOverLateAck() throws Exception {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    RestLink l = a.rest;
+    l.second = new Rest2();
+    l.state = new RestState();
+    l.pending = "light";
+    l.pendingValue = 48;
+    l.busy = true;
+    JSONObject current =
+        new JSONObject()
+            .put("playing", "routine")
+            .put("srId", 71)
+            .put("color", new JSONObject().put("i", 65535).put("r", 65535))
+            .put("sound", new JSONObject().put("v", 2570).put("id", 10139));
+    for (byte[] bytes : Rest2.packets(report(current))) l.receiveJson(bytes);
+    assertNull(l.reply);
+    l.complete("OK");
+    assertTrue(l.adjust);
+    assertEquals(255, l.state.level);
+    assertEquals(10, l.state.volume);
+    assertEquals(7, l.state.track);
+    assertEquals(0xff0000, l.state.color);
+    l.close();
+    assertTrue(l.reports.routines.isEmpty());
+  }
+
+  @Test
+  public void uartCannotAcknowledgeOrInjectArbitraryControls() throws Exception {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    RestLink l = a.rest;
+    l.state = new RestState();
+    l.pending = "volume";
+    l.sentLast = true;
+    l.receiveText("OK".getBytes("UTF-8"));
+    l.receiveText(new JSONObject().put("result", "OK").toString().getBytes("UTF-8"));
+    assertNull(l.reply);
+    assertEquals(0, l.reports.count);
+    assertEquals("volume", l.pending);
+    l.receiveText(report(new JSONObject().put("playing", "remote")).toString().getBytes("UTF-8"));
+    assertEquals(3, l.uartCount);
+    assertEquals(1, l.reports.count);
+    assertTrue(l.state.on);
+    assertTrue(l.writes.isEmpty());
+  }
+
+  @Test
+  public void missingOptionalUartStillEnablesControls() {
+    RestLink l = Robolectric.buildActivity(HatchActivity.class).setup().get().rest;
+    l.connect(device());
+    l.second = new Rest2();
+    l.feedback = new android.bluetooth.BluetoothGattCharacteristic(Rest2.NOTIFY, 16, 0);
+    android.bluetooth.BluetoothGattDescriptor ccc =
+        new android.bluetooth.BluetoothGattDescriptor(Rest2.CCC, 16);
+    l.feedback.addDescriptor(ccc);
+    l.callbacks.onDescriptorWrite(l.gatt, ccc, 0);
+    advance(100);
+    assertFalse(l.uartEnabled);
+    assertNotNull(l.state);
+    assertFalse(l.busy);
+    l.close();
+  }
+
+  @Test
   public void ignoresDesiredAndEchoedPresets() throws Exception {
     JSONObject routine =
         new JSONObject()
@@ -318,7 +452,8 @@ public class RestTest {
         }
         JSONObject current = result.getJSONObject("state").getJSONObject("current");
         JSONObject color = current.getJSONObject("color");
-        assertEquals("indefinite", color.getString("until"));
+        assertFalse(color.has("until"));
+        if (button.equals("light")) assertEquals(1, color.length());
         assertFalse(color.has("duration"));
         assertFalse(current.has("sound"));
         if (wasOn) assertEquals(1, current.length());
@@ -354,7 +489,7 @@ public class RestTest {
       }
       if (c.equals("sound")) assertEquals(10139, cur.getJSONObject("sound").getInt("id"));
       if (c.equals("power")) assertEquals("none", cur.getString("playing"));
-      if (c.equals("light")) assertEquals(65535, cur.getJSONObject("color").getInt("g"));
+      if (c.equals("light")) assertEquals(12850, cur.getJSONObject("color").getInt("i"));
     }
     assertThrows(IllegalArgumentException.class, () -> Rest2.change(s, "unknown", 0));
     assertThrows(IllegalArgumentException.class, () -> Rest2.change(s, "sound", 250));

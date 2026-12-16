@@ -6,8 +6,16 @@ Install FanPilot Lab on Android 12 or later. Its package and settings are separa
 
 1. Install the separate Rest Remote APK. It has no launcher icon. Open FanPilot Lab and choose **Settings → Plugins → Rest Remote**. The plugin is also available during initial room setup.
 2. Close Hatch Sleep, enable Bluetooth, tap **Find nearby Rest** and grant Nearby devices to Rest Remote. Select your device. Connecting alone sends no light or sound change.
-3. On HBREST2, try **Soft light** first. Check that it stays lit for at least two minutes. Rest Remote 0.2 requests indefinite light duration independently of sound. It sends no periodic commands. Start at low volume before choosing a sound. Sound selection uses tracks stored on the device.
+3. On HBREST2, start a familiar routine with the touch ring. Turn on **Adjust current routine**, then try the brightness and color controls. Start at low volume before choosing a sound. Sound selection uses tracks stored on the device.
 4. Use **Manage in Android** to remove the plugin. It owns its Bluetooth connection and requests no internet permission or Hatch login.
+
+### Adjust an existing routine (Rest Remote 0.8)
+
+Connect first, then use the touch ring on the Rest to start or change a routine at a comfortable volume. **Adjust current routine** turns on automatically when the device explicitly reports routine playback. You can also enable it by hand when the device is silent. Brightness changes send intensity alone. Volume changes send volume alone. While adjusting, color selection omits brightness and sound selection omits volume. Neither selection includes a new routine ID or step. **My presets**, **Light only** and **All off** are separate playback commands and can interrupt a routine.
+
+**Routines heard from this Rest** appears only for positive routine IDs in explicit playback reports during this connection. Choosing an ID asks to start at step 1 and may play at the routine's own volume. Names and the full list of on-device routines are unavailable. No routine starts on connection.
+
+Under **Bluetooth feedback**, tap **Refresh counts** after changing a routine. JSON replies include acknowledgments. Text counts incoming UART notifications. Playback reports count messages with recognized playback fields under `state.reported.current`. Counts reset on reconnect. Light and audio are still estimates when the device supplies no readings. No raw messages are logged. No Hatch account, internet permission, UART writes or setup commands are used by the plugin.
 
 ### Presets for Rest 2nd Gen
 
@@ -21,11 +29,13 @@ Rea 7.1.0 with JADX 0.8.0 was used for static inspection of Hatch Sleep 6.49.1 (
 
 | Action | Hatch Sleep shared device implementation | Rest Remote |
 | --- | --- | --- |
-| Start a routine | Selects routine playback with a routine ID and step | No verified local routine inventory. The plugin only shows a last reported mode if a Bluetooth message explicitly includes it under `state.reported.current`. |
+| Start a routine | Selects routine playback with a routine ID and step | Only IDs reported during the connection are offered for playback. |
 | Manual playback | Can supply color and sound together with remote mode, zero routine ID and zero step | Preset playback sends these fields together over the existing experimental Bluetooth transport. |
 | Adjust light or sound | Includes dedicated adjustments as well as playback requests | Separate controls remain available. A preset sends both settings in one request. |
 
-The comparison used the shared IoT device manager (methods L and C0 in class com.hatchbaby.lib.connectivity.iot.device.h), color dispatch and Bluetooth JSON writing. The shared implementation does not establish that an HBREST2 uses identical Bluetooth payloads. Acknowledgment is insufficient to confirm persistence. The three-second shutoff remains unexplained.
+The Bluetooth connection manager reads firmware and hardware revisions and subscribes to text (UART) and framed JSON replies. The plugin attempts both, with JSON-only fallback. The examined UART handling decodes text. No specific UART playback command was verified.
+
+The comparison used the shared IoT device manager (methods B, F, L and C0 in class com.hatchbaby.lib.connectivity.iot.device.h), color dispatch and Bluetooth JSON writing. The shared implementation does not establish that an HBREST2 uses identical Bluetooth payloads. Acknowledgment is insufficient to confirm persistence. The three-second shutoff remains unexplained.
 
 ### Bluetooth recovery
 

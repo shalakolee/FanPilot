@@ -145,7 +145,7 @@ public final class HatchActivity extends Activity {
     int gutter = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 900) / 2));
     root.setPadding(gutter, dp(12), gutter, dp(32));
     label(root, "Rest Remote", 30, INK);
-    hint(root, "v0.7  ·  Hatch Rest  ·  Local Bluetooth");
+    hint(root, "v0.8  ·  Hatch Rest  ·  Local Bluetooth");
     if (draft != null) editor();
     else restPage();
     small(root, "Back to FanPilot", this::finish);
@@ -378,6 +378,47 @@ public final class HatchActivity extends Activity {
           });
       return;
     }
+    if (s != null && rest.second != null) {
+      TextView source =
+          action(
+              card,
+              rest.adjust ? "Adjust current routine · On" : "Adjust current routine · Off",
+              rest.adjust ? MINT : CHIP,
+              () -> {
+                rest.adjust = !rest.adjust;
+                render();
+              });
+      source.setEnabled(!rest.busy);
+      if (rest.adjust)
+        hint(
+            card,
+            "Color and sound changes leave the routine, brightness and volume settings alone."
+                + " Presets start manual playback.");
+      if (!rest.reports.routines.isEmpty()) {
+        section(card, "Routines heard from this Rest");
+        for (long id : rest.reports.routines)
+          action(
+                  card,
+                  "Start routine " + id,
+                  CHIP,
+                  () -> {
+                    BluetoothGatt link = rest.gatt;
+                    new android.app.AlertDialog.Builder(this)
+                        .setTitle("Start routine " + id + "?")
+                        .setMessage(
+                            "This may change the light and play audio at the routine’s saved"
+                                + " volume.")
+                        .setPositiveButton(
+                            "Start",
+                            (d, w) -> {
+                              if (link == rest.gatt) rest.playRoutine(id);
+                            })
+                        .setNegativeButton("Cancel", null)
+                        .show();
+                  })
+              .setEnabled(!rest.busy);
+      }
+    }
     if (s != null && rest.lastPlayback != null) hint(card, rest.lastPlayback);
     if (s != null && !rest.lastDrop.isEmpty())
       hint(card, "Reconnected · " + rest.lastDrop + ". Check the Rest before repeating a command.");
@@ -427,7 +468,7 @@ public final class HatchActivity extends Activity {
     LinearLayout controls = a.panel();
     if (gen2) {
       LinearLayout power = box(card, true);
-      action(power, "Soft light", GOLD, () -> set("color", 0xffaa55));
+      action(power, rest.adjust ? "Warm color" : "Soft light", GOLD, () -> set("color", 0xffaa55));
       action(power, "All off", CHIP, () -> set("power", 0));
       if (rest.busy) disable(power);
     } else
@@ -440,6 +481,20 @@ public final class HatchActivity extends Activity {
     panelParent = left;
     LinearLayout tools = panel();
     if (!activeTrial) checks(tools, s);
+    if (gen2) {
+      section(tools, "Bluetooth feedback");
+      if (rest.firmware != null) hint(tools, "Firmware · " + rest.firmware);
+      if (rest.hardware != null) hint(tools, "Hardware · " + rest.hardware);
+      hint(
+          tools,
+          "JSON replies · "
+              + rest.jsonCount
+              + "   /   Text · "
+              + (rest.uartEnabled ? Integer.toString(rest.uartCount) : "Unavailable")
+              + "   /   Playback reports · "
+              + rest.reports.count);
+      small(tools, "Refresh counts", this::render);
+    }
     disconnectRow(tools);
   }
 
