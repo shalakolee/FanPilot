@@ -95,7 +95,7 @@ final class RestLink {
   int directReads, unparsedReads;
 
   String presetReport() {
-    return "Rest Remote 0.20 · Preset check\n" + presetCounts();
+    return "Rest Remote 0.21 · Preset check\n" + presetCounts();
   }
 
   String presetCounts() {
@@ -111,6 +111,8 @@ final class RestLink {
         + reports.acknowledgments
         + " · Other objects "
         + reports.other
+        + "\nShadow deltas within other · "
+        + reports.shadowDeltas
         + "\nReported state · "
         + reports.reported
         + " · Playback "
@@ -227,7 +229,7 @@ final class RestLink {
       if ("liveEdit".equals(pending)) adjust = true;
       else if (pendingPreset != null || "power".equals(pending)) adjust = false;
       if (trial != null && trial.markedOff) state.lightWentOut();
-      message = "Rest acknowledged · Check the device";
+      message = "Request acknowledged · Playback unverified";
     } else if (result == null) {
       message = "Sent · No confirmation from Rest";
     } else {
@@ -749,11 +751,21 @@ final class RestLink {
     if (obj == null) return;
     jsonCount++;
     log.add(
-        (pending != null && sentLast && obj.has("result") && !obj.has("wifiStatus") ? command : "")
+        (pending != null
+                    && sentLast
+                    && obj.has("result")
+                    && !obj.has("wifiStatus")
+                    && !obj.has("iotStatus")
+                ? command
+                : "")
             + "RX JSON · "
             + incoming(obj, "JSON"));
     observe(obj);
-    if (pending == null || !sentLast || !obj.has("result") || obj.has("wifiStatus")) return;
+    if (pending == null
+        || !sentLast
+        || !obj.has("result")
+        || obj.has("wifiStatus")
+        || obj.has("iotStatus")) return;
     reply = obj.optString("result");
     if (h.hasCallbacks(noReply)) complete(reply);
   }

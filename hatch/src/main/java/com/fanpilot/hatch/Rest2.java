@@ -147,9 +147,16 @@ final class Rest2 {
           }
           current.put("color", delta);
         } else {
-          // Intensity alone cannot restart an off color or replace a timed light.
+          // Hatch Sleep's brightness adjustment only changes ShadowColor.i.
+          // An unlit channel also needs an actual color to start.
+          if (brightness && level > 0 && state.on && state.level > 0 && rgb != 0) {
+            current.put("color", new JSONObject().put("i", level * 257));
+            break;
+          }
           if (brightness && rgb == 0 && level > 0) rgb = 0xffaa55;
-          current.put("color", color(rgb, level).put("until", "indefinite").put("duration", 0));
+          JSONObject manual = color(level == 0 ? 0 : rgb, level);
+          manual.remove("until");
+          current.put("color", manual);
           if (level > 0 && !state.on)
             current.put("playing", "remote").put("paused", false).put("step", 0).put("srId", 0);
         }

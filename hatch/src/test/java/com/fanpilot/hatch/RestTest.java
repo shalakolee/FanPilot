@@ -526,10 +526,13 @@ public class RestTest {
         }
         JSONObject current = result.getJSONObject("state").getJSONObject("current");
         JSONObject color = current.getJSONObject("color");
-        assertEquals("indefinite", color.getString("until"));
-        assertEquals(0, color.getInt("duration"));
-        assertEquals(9999, color.getInt("id"));
-        assertEquals(255 * 257, color.getInt("r"));
+        assertFalse(color.has("until"));
+        assertFalse(color.has("duration"));
+        if (wasOn && button.equals("light")) assertEquals(1, color.length());
+        else {
+          assertEquals(9999, color.getInt("id"));
+          assertEquals(255 * 257, color.getInt("r"));
+        }
         assertEquals((button.equals("light") ? 80 : 48) * 257, color.getInt("i"));
         if (!wasOn) assertEquals("remote", current.getString("playing"));
         assertFalse(current.has("sound"));
@@ -1341,7 +1344,7 @@ public class RestTest {
       assertEquals(1, current.length());
       JSONObject color = current.getJSONObject("color");
       assertEquals(n == 0 ? 9998 : 9999, color.getInt("id"));
-      assertEquals(0x88 * 257, color.getInt("b"));
+      assertEquals(n == 0 ? 0 : 0x88 * 257, color.getInt("b"));
       s.change("light", n);
       assertTrue(s.on);
     }
@@ -1352,5 +1355,49 @@ public class RestTest {
             .getJSONObject("color");
     assertEquals(200 * 257, color.getInt("i"));
     assertEquals(0x33 * 257, color.getInt("r"));
+  }
+
+  @Test
+  public void sixShadowDeltasNeverConfirmPlayback() throws Exception {
+    RestLink l = Robolectric.buildActivity(HatchActivity.class).setup().get().rest;
+    l.second = new Rest2();
+    l.state = new RestState();
+    l.pending = "light";
+    l.sentLast = true;
+    l.busy = true;
+    JSONObject status =
+        new JSONObject()
+            .put(
+                "iotStatus",
+                new JSONObject().put("status", "SHADOW_GOT_DELTA").put("name", "private"));
+    for (int i = 0; i < 6; i++) for (byte[] packet : Rest2.packets(status)) l.receiveJson(packet);
+    assertEquals(6, l.reports.shadowDeltas);
+    assertEquals(6, l.reports.other);
+    assertEquals(0, l.reports.count);
+    assertEquals(0, l.reports.reported);
+    assertFalse(l.state.on);
+    assertNull(l.reply);
+    assertTrue(l.logReport().contains("iotStatus=SHADOW_GOT_DELTA"));
+    assertFalse(l.logReport().contains("private"));
+    for (byte[] packet : Rest2.packets(status.put("result", "OK"))) l.receiveJson(packet);
+    assertNull(l.reply);
+    l.close();
+  }
+
+  @Test
+  public void selectedLightStartsManualPlaybackWithSilence() throws Exception {
+    RestState s = new RestState();
+    s.color = 0x2f74ff;
+    s.level = 202;
+    s.track = 7;
+    s.volume = 26;
+    RestPreset solo = RestPreset.lightOnly(s);
+    JSONObject current = solo.request().getJSONObject("state").getJSONObject("current");
+    assertEquals("remote", current.getString("playing"));
+    assertEquals(Rest2.soundId(0), current.getJSONObject("sound").getInt("id"));
+    assertEquals(202 * 257, current.getJSONObject("color").getInt("i"));
+    assertEquals(47 * 257, current.getJSONObject("color").getInt("r"));
+    assertFalse(current.getJSONObject("color").has("duration"));
+    assertEquals(7, s.track);
   }
 }

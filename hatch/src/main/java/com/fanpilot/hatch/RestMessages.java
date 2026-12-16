@@ -8,6 +8,11 @@ final class RestMessages {
   final ArrayDeque<String> recent = new ArrayDeque<>();
   int count;
 
+  static boolean shadowDelta(JSONObject obj) {
+    JSONObject status = obj.optJSONObject("iotStatus");
+    return status != null && "SHADOW_GOT_DELTA".equals(status.opt("status"));
+  }
+
   static boolean other(JSONObject obj) {
     JSONObject state = obj.optJSONObject("state");
     return !obj.has("result") && (state == null || state.optJSONObject("reported") == null);
@@ -29,6 +34,7 @@ final class RestMessages {
 
   // Keep arbitrary keys (which may be names, IDs or addresses) out of the shared log.
   static String shape(JSONObject obj) {
+    if (shadowDelta(obj)) return "iotStatus=SHADOW_GOT_DELTA · no playback confirmation";
     List<String> fields = new ArrayList<>();
     for (String key :
         Arrays.asList(

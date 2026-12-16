@@ -47,6 +47,11 @@ final class RestPreset {
     this.volume = volume;
   }
 
+  static RestPreset lightOnly(RestState s) {
+    return new RestPreset(
+        "Light only", s.color == 0 ? 0xffaa55 : s.color, s.level == 0 ? 48 : s.level, 0, s.volume);
+  }
+
   static RestPreset from(String name, RestState s) {
     return new RestPreset(name, s.color, s.level, s.track, s.volume);
   }

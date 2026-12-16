@@ -208,7 +208,7 @@ public final class HatchActivity extends Activity {
     int gutter = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 900) / 2));
     root.setPadding(gutter, dp(12), gutter, dp(32));
     label(root, "Rest Remote", 30, INK);
-    hint(root, "v0.20  ·  Hatch Rest  ·  Local Bluetooth");
+    hint(root, "v0.21  ·  Hatch Rest  ·  Local Bluetooth");
     if (draft == null) logControls();
     if (draft != null) editor();
     else restPage();
@@ -1032,6 +1032,25 @@ public final class HatchActivity extends Activity {
             "Color wheel. Center for white, edge for full color. Arrow keys adjust, Enter"
                 + " applies.");
         controls.addView(wheel, -1, dp(244));
+        if (gen2 && draft == null && !rest.adjust) {
+          RestPreset solo = RestPreset.lightOnly(s);
+          hint(
+              controls,
+              String.format(
+                  Locale.ROOT,
+                  "Start #%06X at %d%%. Stops sound and replaces current playback.",
+                  solo.color,
+                  Math.round(solo.level / 2.55f)));
+          action(
+              controls,
+              "Start light without sound",
+              CHIP,
+              () -> {
+                if (s != rest.state || rest.busy || rest.adjust) return;
+                rest.log.add("Start selected light without sound");
+                rest.applyPreset(solo);
+              });
+        }
         if (!gen2)
           a.action(
               controls, "Rainbow", s.color == 0xfefefe ? a.MINT : a.CHIP, () -> set(c, 0xfefefe));
