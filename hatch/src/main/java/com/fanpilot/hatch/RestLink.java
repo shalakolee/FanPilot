@@ -50,7 +50,7 @@ final class RestLink {
   int directReads, unparsedReads;
 
   String presetReport() {
-    return "Rest Remote 0.14 · Preset check\n" + presetCounts();
+    return "Rest Remote 0.15 · Preset check\n" + presetCounts();
   }
 
   String presetCounts() {
@@ -231,10 +231,30 @@ final class RestLink {
       h.removeCallbacksAndMessages(null);
       message = "Scan stopped";
     }
-    if (target != null) lifecycle.postDelayed(release, 60000);
+    lifecycle.removeCallbacks(release);
+    if (target != null)
+      lifecycle.postDelayed(release, second != null && state != null ? HOLD_MS : 60000);
+  }
+
+  static final int HOLD_MS = 15 * 60 * 1000;
+
+  private android.content.SharedPreferences remembered() {
+    return app.getSharedPreferences("lastRest", 0);
+  }
+
+  String lastAddress() {
+    String address = remembered().getString("address", null);
+    return BluetoothAdapter.checkBluetoothAddress(address) ? address : null;
+  }
+
+  void forget() {
+    remembered().edit().remove("address").apply();
+    update.run();
   }
 
   void ready() {
+    if (target != null && second != null && gatt != null)
+      remembered().edit().putString("address", target.getAddress()).apply();
     if (!lifecycle.hasCallbacks(stable)) lifecycle.postDelayed(stable, 30000);
   }
 
@@ -399,7 +419,7 @@ final class RestLink {
             stopScan();
             message =
                 found.isEmpty()
-                    ? "No Rest found. Close other Bluetooth connections and retry."
+                    ? "No Rest found. Check that your Rest is available over Bluetooth."
                     : "Select your device.";
             update.run();
           },

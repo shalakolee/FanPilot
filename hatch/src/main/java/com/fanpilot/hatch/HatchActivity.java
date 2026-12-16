@@ -91,6 +91,25 @@ public final class HatchActivity extends Activity {
     super.onDestroy();
   }
 
+  void reconnect() {
+    String address = rest.lastAddress();
+    if (address == null || rest.gatt != null || rest.scan != null) return;
+    if (checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != 0) {
+      requestPermissions(new String[] {android.Manifest.permission.BLUETOOTH_CONNECT}, 11);
+      return;
+    }
+    try {
+      BluetoothAdapter adapter = getSystemService(BluetoothManager.class).getAdapter();
+      if (adapter == null || !adapter.isEnabled()) {
+        rest.error("Turn on Bluetooth and retry.");
+        return;
+      }
+      rest.connect(adapter.getRemoteDevice(address));
+    } catch (RuntimeException e) {
+      rest.error("Could not reconnect. Try Find nearby Rest.");
+    }
+  }
+
   void scan() {
     String[] perms = {
       android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT
@@ -114,6 +133,11 @@ public final class HatchActivity extends Activity {
 
   public void onRequestPermissionsResult(int request, String[] p, int[] results) {
     super.onRequestPermissionsResult(request, p, results);
+    if (request == 11) {
+      if (results.length == 1 && results[0] == 0) reconnect();
+      else rest.error("Allow Nearby devices to reconnect.");
+      return;
+    }
     if (request == 10 && results.length == 2 && results[0] == 0 && results[1] == 0) scan();
     else rest.error("Allow Nearby devices to find your Rest.");
   }
@@ -145,7 +169,7 @@ public final class HatchActivity extends Activity {
     int gutter = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 900) / 2));
     root.setPadding(gutter, dp(12), gutter, dp(32));
     label(root, "Rest Remote", 30, INK);
-    hint(root, "v0.14  ·  Hatch Rest  ·  Local Bluetooth");
+    hint(root, "v0.15  ·  Hatch Rest  ·  Local Bluetooth");
     if (draft != null) editor();
     else restPage();
     small(root, "Back to FanPilot", this::finish);
@@ -607,6 +631,11 @@ public final class HatchActivity extends Activity {
           card,
           "For Rest 2nd Gen (HBREST2) and original Rest. Close Hatch Sleep and stay nearby. No"
               + " sign-in.");
+      String known = rest.lastAddress();
+      if (known != null && rest.scan == null) {
+        action(card, "Reconnect · " + known.substring(known.length() - 8), MINT, this::reconnect);
+        small(card, "Forget shortcut", rest::forget);
+      }
       a.action(
           card,
           rest.scan == null ? "Find nearby Rest" : "Stop scan",
@@ -618,6 +647,11 @@ public final class HatchActivity extends Activity {
               a.render();
             } else scan();
           });
+      if (rest.found.isEmpty())
+        hint(
+            card,
+            "Rest 2nd Gen · If reconnecting fails, hold the two-arrow button underneath for 2"
+                + " seconds, then scan again.");
       for (BluetoothDevice d : rest.found.values()) {
         String address = d.getAddress();
         a.action(
@@ -674,6 +708,11 @@ public final class HatchActivity extends Activity {
             Toast.makeText(this, "Report copied", Toast.LENGTH_SHORT).show();
           });
     }
+    if (gen2)
+      hint(
+          tools,
+          "Switch apps or lock your phone to keep this connection for up to 15 minutes. Back and"
+              + " Disconnect close it.");
     disconnectRow(tools);
   }
 

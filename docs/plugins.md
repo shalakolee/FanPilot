@@ -9,7 +9,7 @@ Install FanPilot Lab on Android 12 or later. Its package and settings are separa
 3. On HBREST2, check **On this Rest** for routine IDs after connecting. No touch ring interaction is needed for this check. Start at low volume before choosing a sound. See the [feature checklist and sound test](rest-features.md).
 4. Use **Manage in Android** to remove the plugin. It owns its Bluetooth connection and requests no internet permission or Hatch login.
 
-### Check for saved routines (Rest Remote 0.14)
+### Check for saved routines (Rest Remote 0.15)
 
 Connect and leave the touch ring alone. The plugin listens for lists in Bluetooth reports and attempts one read if the Rest advertises read support on its JSON channel. **Read preset list** repeats that check when available. No command starts or changes playback during discovery.
 
@@ -81,7 +81,11 @@ The comparison used the shared IoT device manager (methods B, F, L and C0 in cla
 
 ### Bluetooth recovery
 
-Rest Remote 0.6 keeps a connection for up to a minute when you switch apps or lock your phone. After that it releases the connection and tries the selected Rest when the same session resumes. Android can end the process, in which case select the device again. Disconnecting or leaving with Back ends the session.
+Rest Remote 0.15 keeps an established Rest 2nd Gen connection for up to 15 minutes when you switch apps or lock your phone. The original Rest and unfinished connection attempts keep the one-minute limit. Android or the Rest can still end the link sooner. There is no background service. After release the plugin retries the selected Rest when you return to the same session. Back and Disconnect end the session.
+
+After the first successful Rest 2nd Gen connection, **Reconnect** tries the last verified Bluetooth address directly when you tap it. The address stays in the plugin’s private storage. **Forget shortcut** removes it without deleting presets or pins. Reconnect verifies the model again and does not replay commands. If the address changes or the Rest stops accepting connections, try **Find nearby Rest**.
+
+[Hatch’s discovery guide](https://help.hatch.co/hc/en-us/articles/43404560784151) says holding the two-arrow button underneath Rest 2nd Gen for two seconds makes it accessible over Bluetooth. The clock briefly reads ON. [Hatch’s offline guide](https://help.hatch.co/hc/en-us/articles/26824119041303) describes automatic Bluetooth fallback when Wi-Fi drops. Rest Remote uses Bluetooth even when Wi-Fi works. The connection code inspected with Rea did not establish a way to reopen a closed Bluetooth window from the phone.
 
 While visible, the plugin retries a dropped connection or timeout up to three times after 1.5, 3 and 6 seconds. A stable 30-second connection resets that limit. **Cancel reconnect** stops retries. Pending commands are discarded. Check the physical device before repeating a change. If drops continue, note the displayed Bluetooth status and whether the light changed at the same time.
 
@@ -96,7 +100,7 @@ The report shows elapsed time, acknowledgments and any light values seen in Blue
 
 **Hardware status** — HBREST2 support is experimental. The plugin sends Bluetooth writes directly. Its command format is inferred and has not been verified on a physical HBREST2. Firmware may require prior setup or authorization. Sliders start at defaults. Acknowledgment does not prove a setting changed. A timeout keeps the previous estimate. Original Rest uses a separate protocol with status reads.
 
-If discovery fails, move closer and disconnect other Bluetooth clients. An already provisioned Rest may need to be offline for Bluetooth mode. If convenient, temporarily pause Wi-Fi for just that Rest at the router, retry, then restore access. Avoid a factory reset. [Hatch describes offline use and initial setup here](https://help.hatch.co/hc/en-us/articles/26824119041303).
+If discovery fails, move closer and disconnect other Bluetooth clients. Try the two-arrow button as described above. Avoid a factory reset. [Hatch describes offline use and initial setup here](https://help.hatch.co/hc/en-us/articles/26824119041303).
 
 ## Create a room remote
 

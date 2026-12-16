@@ -957,4 +957,54 @@ public class RestTest {
     assertFalse(link.reports.inventorySeen);
     assertNull(link.reports.active);
   }
+
+  @Test
+  public void verifiedRestSurvivesSeveralMinutesAndReleasesWhenAway() {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    RestLink l = a.rest;
+    l.connect(device());
+    l.h.removeCallbacks(l.timeout);
+    l.second = new Rest2();
+    l.state = new RestState();
+    l.busy = false;
+    l.ready();
+    android.bluetooth.BluetoothGatt current = l.gatt;
+    l.pause();
+    advance(5 * 60000);
+    l.resume();
+    assertSame(current, l.gatt);
+    l.pause();
+    advance(RestLink.HOLD_MS - 1);
+    assertSame(current, l.gatt);
+    advance(2);
+    assertNull(l.gatt);
+    assertTrue(l.retrying);
+    assertTrue(l.writes.isEmpty());
+    l.resume();
+    assertNotNull(l.gatt);
+    assertNotSame(current, l.gatt);
+    assertNull(l.pending);
+    l.close();
+    l.forget();
+  }
+
+  @Test
+  public void shortcutRequiresVerifiedLinkAndCanBeForgotten() {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    RestLink l = a.rest;
+    l.forget();
+    l.connect(device());
+    assertNull(l.lastAddress());
+    l.ready();
+    assertNull(l.lastAddress());
+    l.second = new Rest2();
+    l.ready();
+    l.close();
+    HatchActivity b = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    assertEquals(device().getAddress(), b.rest.lastAddress());
+    assertNull(b.rest.gatt);
+    assertNull(b.rest.target);
+    b.rest.forget();
+    assertNull(l.lastAddress());
+  }
 }
