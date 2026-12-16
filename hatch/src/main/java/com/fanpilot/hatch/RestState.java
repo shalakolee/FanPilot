@@ -21,6 +21,11 @@ final class RestState {
   int color, level, volume, track;
   boolean on;
 
+  void lightWentOut() {
+    level = 0;
+    on = track > 0;
+  }
+
   void change(String c, int n) {
     switch (c) {
       case "power":
@@ -28,6 +33,9 @@ final class RestState {
         if (on) {
           color = 0xffaa55;
           level = 48;
+          track = 0;
+        } else {
+          level = 0;
           track = 0;
         }
         break;

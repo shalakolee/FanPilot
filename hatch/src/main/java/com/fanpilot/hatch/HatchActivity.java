@@ -102,7 +102,11 @@ public final class HatchActivity extends Activity {
           LightTrial t = rest.trial;
           if (t == null || report == null) return;
           long now = android.os.SystemClock.elapsedRealtime();
-          if (t.ended.isEmpty() && t.seconds(now) >= 125) t.ended = "Observation finished";
+          if (t.ended.isEmpty() && t.seconds(now) >= 125) {
+            t.ended = "Observation finished";
+            render();
+            return;
+          }
           report.setText(t.summary(now));
           report.setKeepScreenOn(t.ended.isEmpty());
           if (t.ended.isEmpty()) root.postDelayed(this, 500);
@@ -118,7 +122,7 @@ public final class HatchActivity extends Activity {
     int gutter = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 900) / 2));
     root.setPadding(gutter, dp(12), gutter, dp(32));
     label(root, "Rest Remote", 30, INK);
-    hint(root, "v0.4  ·  Hatch Rest  ·  Local Bluetooth");
+    hint(root, "v0.5  ·  Hatch Rest  ·  Local Bluetooth");
     restPage();
     small(root, "Back to FanPilot", this::finish);
   }
@@ -212,12 +216,17 @@ public final class HatchActivity extends Activity {
   void restPage() {
     LinearLayout other = a.columns(), card = a.panel();
     RestState s = rest.state;
-    a.section(card, rest.message);
+    a.section(card, rest.trial != null && rest.trial.markedOff ? "Light marked off" : rest.message);
     if (rest.trial != null) {
       report = label(card, "", 15, INK);
       tick.run();
     }
     if (rest.trial == null || !rest.trial.ended.isEmpty()) {
+      if (rest.second != null && s != null) {
+        TextView solo = action(card, "Light only", GOLD, () -> set("power", 1));
+        solo.setEnabled(!rest.busy);
+        hint(card, "Stops sound and requests warm light at 19% with no timer.");
+      }
       TextView test = action(card, "Test light for 2 minutes", MINT, () -> set("timed", 48));
       test.setTag(test.getText().toString());
       test.setEnabled(s != null && !rest.busy);
@@ -237,7 +246,7 @@ public final class HatchActivity extends Activity {
           () -> {
             LightTrial t = rest.trial;
             if (t == null) return;
-            t.ended = "Off at " + t.seconds(android.os.SystemClock.elapsedRealtime()) + "s";
+            rest.markOff(android.os.SystemClock.elapsedRealtime());
             if (rest.second == null && !rest.busy) rest.read();
             else render();
           });
@@ -300,7 +309,8 @@ public final class HatchActivity extends Activity {
             s.on ? "Power · On" : "Power · Off",
             s.on ? a.GOLD : a.CHIP,
             () -> set(c, s.on ? 0 : 1));
-      if (c.equals("light")) slider(controls, c, "Brightness", s.level);
+      if (c.equals("light"))
+        slider(controls, c, gen2 ? "Estimated brightness" : "Brightness", s.level);
       if (c.equals("volume")) slider(controls, c, "Volume", s.volume);
       if (c.equals("color")) {
         a.section(controls, "Light color");

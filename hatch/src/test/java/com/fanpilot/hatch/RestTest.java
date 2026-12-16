@@ -46,6 +46,49 @@ public class RestTest {
   }
 
   @Test
+  public void silentManualModeUsesFullStateEvenWhenAlreadyOn() throws Exception {
+    RestState s = new RestState();
+    s.on = true;
+    s.track = 7;
+    JSONObject cmd = Rest2.change(s, "power", 1).getJSONObject("state").getJSONObject("current");
+    assertEquals("remote", cmd.getString("playing"));
+    assertEquals(0, cmd.getInt("srId"));
+    assertEquals(0, cmd.getInt("step"));
+    JSONObject color = cmd.getJSONObject("color");
+    assertFalse(color.has("duration"));
+    assertFalse(color.has("until"));
+    assertEquals(48 * 257, color.getInt("i"));
+    assertEquals(19998, cmd.getJSONObject("sound").getInt("id"));
+    assertEquals("indefinite", cmd.getJSONObject("sound").getString("until"));
+    s.change("power", 1);
+    assertEquals(0, s.track);
+    s.change("power", 0);
+    assertEquals(0, s.level);
+  }
+
+  @Test
+  public void markedOffOverridesAcknowledgmentInEitherOrder() {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    RestLink link = a.rest;
+    link.second = new Rest2();
+    for (boolean late : new boolean[] {false, true}) {
+      link.state = new RestState();
+      link.state.track = 7;
+      link.trial = new LightTrial(android.os.SystemClock.elapsedRealtime());
+      link.pending = "timed";
+      link.pendingValue = 48;
+      if (!late) link.complete("OK");
+      link.markOff(link.trial.start + 3000);
+      if (late) link.complete("OK");
+      assertEquals("Off at 3s", link.trial.ended);
+      assertEquals(0, link.state.level);
+      assertEquals(7, link.state.track);
+      assertTrue(link.state.on);
+      assertTrue(link.writes.isEmpty());
+    }
+  }
+
+  @Test
   public void timedTrialLeavesAudioAlone() throws Exception {
     RestState s = new RestState();
     s.on = true;

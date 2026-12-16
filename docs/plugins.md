@@ -11,7 +11,10 @@ Install FanPilot Lab on Android 12 or later. Its package and settings are separa
 
 ### If the light goes out early
 
-In Rest Remote 0.4 the **Test light for 2 minutes** button is visible at the top and enabled after connection. The original protocol uses a two-minute observation window with a warm color command and no automatic shutoff. On HBREST2 the test sends a single warm light request at 19% brightness with an explicit 120-second duration. It leaves the sound fields alone. Keep Rest Remote open and tap **Light went out** when it goes dark. The app keeps the screen awake during observation for up to 125 seconds. Changing another setting ends the observation.
+On a connected Rest 2nd Gen, version 0.5 adds **Light only**. It requests manual playback with a warm light at 19% and silence in one command. This stops sound and can interrupt a running routine. It omits the light timer. The observation ends after 125 seconds without sending an off command. **Light went out** records your observation and clears the estimated brightness even if the acknowledgment arrives later.
+
+
+In Rest Remote 0.4 and later the **Test light for 2 minutes** button is visible at the top and enabled after connection. The original protocol uses a two-minute observation window with a warm color command and no automatic shutoff. On HBREST2 the test sends a single warm light request at 19% brightness with an explicit 120-second duration. It leaves the sound fields alone. Keep Rest Remote open and tap **Light went out** when it goes dark. The app keeps the screen awake during observation for up to 125 seconds. Changing another setting ends the observation.
 
 The report shows elapsed time, acknowledgments and any light values seen in Bluetooth replies. Replies can include unrelated notifications or echoes. They do not prove the lamp changed. The test does not automatically turn the light off, so use **All off** afterward if needed. This also stops audio.
 

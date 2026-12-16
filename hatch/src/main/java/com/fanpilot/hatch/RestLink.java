@@ -33,19 +33,27 @@ final class RestLink {
   String reply;
   final Runnable noReply = () -> complete(null);
 
+  void markOff(long now) {
+    if (trial == null || !trial.ended.isEmpty()) return;
+    trial.markedOff = true;
+    trial.ended = "Off at " + trial.seconds(now) + "s";
+    if (state != null && second != null) state.lightWentOut();
+  }
+
   void complete(String result) {
     if (pending == null) return;
     h.removeCallbacks(noReply);
     h.removeCallbacks(timeout);
     if ("OK".equalsIgnoreCase(result)) {
       state.change(pending, pendingValue);
+      if (trial != null && trial.markedOff) state.lightWentOut();
       message = "Rest acknowledged · Check the device";
     } else if (result == null) {
       message = "Sent · No confirmation from Rest";
     } else {
       message = "Rest declined this request";
     }
-    if (trial != null && "timed".equals(pending))
+    if (trial != null)
       trial.result =
           result == null
               ? "No acknowledgment"
@@ -200,7 +208,10 @@ final class RestLink {
 
   void write(String control, int value) {
     if (busy || state == null || gatt == null) return;
-    trial = "timed".equals(control) ? new LightTrial(SystemClock.elapsedRealtime()) : null;
+    boolean lightOnly = second != null && "power".equals(control) && value == 1;
+    trial =
+        lightOnly || "timed".equals(control) ? new LightTrial(SystemClock.elapsedRealtime()) : null;
+    if (trial != null) trial.lightOnly = lightOnly;
     if (second != null) {
       try {
         writes.addAll(Rest2.packets(Rest2.change(state, control, value)));

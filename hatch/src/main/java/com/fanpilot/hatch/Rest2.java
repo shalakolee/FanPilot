@@ -52,11 +52,19 @@ final class Rest2 {
       case "power":
         if (value != 0 && value != 1) throw new IllegalArgumentException();
         current.put("playing", value == 0 ? "none" : "remote").put("srId", 0).put("step", 0);
-        if (value == 1)
+        if (value == 1) {
+          // Full manual light-only state. No color timer or prior routine step.
+          JSONObject warm = color(0xffaa55, 48);
+          warm.remove("until");
           current
-              .put("paused", false)
-              .put("color", color(0xffaa55, 48))
-              .put("sound", new JSONObject().put("id", 19998));
+              .put("color", warm)
+              .put(
+                  "sound",
+                  new JSONObject()
+                      .put("id", soundId(0))
+                      .put("mute", false)
+                      .put("until", "indefinite"));
+        }
         break;
       case "timed":
         if (value != 48) throw new IllegalArgumentException();

@@ -5,6 +5,8 @@ import org.json.JSONObject;
 // Keep only timing and light fields in memory. Never store raw Bluetooth data.
 final class LightTrial {
   final long start;
+  boolean markedOff;
+  boolean lightOnly;
   int replies;
   String last = "No light data";
   String ended = "";
@@ -36,7 +38,7 @@ final class LightTrial {
   }
 
   String summary(long now) {
-    return "2 min light test · "
+    return (lightOnly ? "Light only · " : "2 min light test · ")
         + (ended.isEmpty() ? seconds(now) + "s elapsed" : ended)
         + "\n"
         + result
