@@ -12,6 +12,161 @@ import org.robolectric.annotation.*;
 @Config(sdk = 34)
 public class GroupTest {
   @Test
+  public void bedtimeAcrossRooms() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    a.names
+        .edit()
+        .putString("kids", "Kids")
+        .putString("master", "Master")
+        .putString("small", "Nursery")
+        .putString("@bed", "Bedrooms")
+        .apply();
+    a.prefs
+        .edit()
+        .putStringSet("@bedmembers", new HashSet<>(Arrays.asList("kids", "small")))
+        .putInt("smallmax", 3)
+        .apply();
+    List<String> sent = new ArrayList<>();
+    Radio r =
+        new Radio(a) {
+          boolean ready(boolean scan) {
+            return true;
+          }
+
+          void send(String key, int cmd, int arg, int x, int y) {
+            sent.add(key + "/" + cmd + "/" + arg + "/" + x);
+          }
+        };
+    Routine bedtime = new Routine();
+    bedtime.name = "Bedtime";
+    bedtime.advanced = true;
+    Routine.Step group = new Routine.Step("@bed");
+    group.light = 3;
+    group.fan = 3;
+    Routine.Step master = new Routine.Step("master");
+    master.fan = 5;
+    bedtime.steps.add(group);
+    bedtime.steps.add(master);
+    Calendar clock = Calendar.getInstance();
+    clock.set(2026, Calendar.MARCH, 20, 19, 59, 0);
+    bedtime.save(a.prefs, clock.getTimeInMillis());
+    Routines.tick(r, clock.getTimeInMillis());
+    assertTrue(sent.isEmpty());
+    clock.add(Calendar.MINUTE, 1);
+    Routines.tick(r, clock.getTimeInMillis());
+    Routines.tick(r, clock.getTimeInMillis() + 15000);
+    assertEquals(
+        Arrays.asList(
+            "kids/35/0/0", "kids/49/32/3", "small/35/0/0", "small/49/0/2", "master/49/32/5"),
+        sent);
+    sent.clear();
+    a.prefs
+        .edit()
+        .putStringSet("@bedmembers", new HashSet<>(Arrays.asList("kids", "master")))
+        .apply();
+    clock.add(Calendar.DATE, 1);
+    Routines.tick(r, clock.getTimeInMillis());
+    assertEquals(
+        Arrays.asList("kids/35/0/0", "kids/49/32/3", "master/35/0/0", "master/49/32/5"), sent);
+    sent.clear();
+    bedtime.enabled = false;
+    bedtime.save(a.prefs, clock.getTimeInMillis());
+    clock.add(Calendar.DATE, 1);
+    Routines.tick(r, clock.getTimeInMillis());
+    assertTrue(sent.isEmpty());
+    bedtime.enabled = true;
+    bedtime.days = 1;
+    bedtime.save(a.prefs, clock.getTimeInMillis());
+    Routines.tick(r, clock.getTimeInMillis());
+    assertTrue(sent.isEmpty());
+    clock.add(Calendar.DATE, 1);
+    Routines.tick(r, clock.getTimeInMillis());
+    assertEquals(4, sent.size());
+    bedtime.delete(a.prefs);
+    assertTrue(Routine.all(a.prefs).isEmpty());
+  }
+
+  @Test
+  public void midnightRoutineRetriesUntilReady() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    a.names.edit().putString("bed", "Bedroom").apply();
+    List<Integer> sent = new ArrayList<>();
+    boolean[] ok = {false};
+    Radio radio =
+        new Radio(a) {
+          boolean ready(boolean scan) {
+            return ok[0];
+          }
+
+          void send(String id, int command, int arg, int x, int y) {
+            sent.add(command);
+          }
+        };
+    Calendar clock = Calendar.getInstance();
+    clock.set(2026, Calendar.MARCH, 20, 23, 58, 0);
+    Routine r = new Routine();
+    r.minute = 1439;
+    r.days = 16;
+    Routine.Step step = new Routine.Step("bed");
+    step.light = 3;
+    r.steps.add(step);
+    r.save(a.prefs, clock.getTimeInMillis());
+    clock.add(Calendar.MINUTE, 1);
+    Routines.tick(radio, clock.getTimeInMillis());
+    assertTrue(sent.isEmpty());
+    ok[0] = true;
+    clock.add(Calendar.MINUTE, 2);
+    Routines.tick(radio, clock.getTimeInMillis());
+    Routines.tick(radio, clock.getTimeInMillis() + 15000);
+    assertEquals(Collections.singletonList(35), sent);
+    clock.add(Calendar.DATE, 7);
+    clock.add(Calendar.MINUTE, 9);
+    Routines.tick(radio, clock.getTimeInMillis());
+    assertEquals(1, sent.size());
+  }
+
+  @Test
+  public void routineEditorPreservesDraft() {
+    org.robolectric.android.controller.ActivityController<MainActivity> c =
+        Robolectric.buildActivity(MainActivity.class).setup();
+    MainActivity a = c.get();
+    a.names
+        .edit()
+        .putString("kids", "Kids")
+        .putString("master", "Master")
+        .putString("@bed", "Bedrooms")
+        .apply();
+    a.prefs.edit().putStringSet("@bedmembers", Collections.singleton("kids")).apply();
+    a.selected = "@bed";
+    a.go(MainActivity.SCENES);
+    find(a.root, "Basic").performClick();
+    assertEquals("@bed", a.draft.steps.get(0).target);
+    find(a.root, "Night").performClick();
+    find(a.root, "3").performClick();
+    find(a.root, "Switch to advanced").performClick();
+    find(a.root, "+ Add room or group").performClick();
+    find(a.root, "Master").performClick();
+    ((android.widget.EditText) find(a.root, "Routine name")).setText("Bedtime");
+    c.recreate();
+    a = c.get();
+    assertEquals("Bedtime", a.draft.name);
+    assertEquals(2, a.draft.steps.size());
+    assertEquals(3, a.draft.steps.get(0).light);
+    assertEquals(3, a.draft.steps.get(0).fan);
+    assertEquals(0, a.draft.steps.get(1).light);
+    a.draft.steps.get(1).fan = 5;
+    find(a.root, "Save routine").performClick();
+    assertNull(a.draft);
+    assertEquals("Bedtime", Routine.all(a.prefs).get(0).name);
+    assertNotNull(find(a.root, "Bedrooms · Night light · Fan 3"));
+    assertNotNull(find(a.root, "Master · Fan 5"));
+    a.forget("master");
+    assertEquals(1, Routine.all(a.prefs).get(0).steps.size());
+    a.forget("@bed");
+    assertTrue(Routine.all(a.prefs).isEmpty());
+  }
+
+  @Test
   public void launcherIconHasThemedLayer() {
     android.app.Application app = RuntimeEnvironment.getApplication();
     android.graphics.drawable.Drawable logo =

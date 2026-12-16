@@ -162,7 +162,7 @@ public class MainActivity extends Activity {
       correcting = state.getBoolean("correcting");
       editingGroup = state.getString("groupEditor");
       sceneEdit = state.getString("sceneEditor");
-      ruleTime = state.getInt("rule", -3);
+      draft = Routine.decode(state.getString("draft"));
     }
     shell = box(null, false);
     shell.setBackgroundColor(BG);
@@ -254,7 +254,7 @@ public class MainActivity extends Activity {
     out.putBoolean("correcting", correcting);
     out.putString("groupEditor", editingGroup);
     out.putString("sceneEditor", sceneEdit);
-    out.putInt("rule", ruleTime);
+    if (draft != null) out.putString("draft", draft.encode());
   }
 
   public void onStop() {
@@ -405,7 +405,7 @@ public class MainActivity extends Activity {
                 && discovered == null
                 && editingGroup == null
                 && sceneEdit == null
-                && (page == HOUSE || page == SETTINGS || page == SCENES && !group(k));
+                && (page == HOUSE || page == SETTINGS || page == SCENES);
     int gutter = Math.max(0, (width - dp(paired ? 1120 : 600)) / 2);
     int inset = split ? dp(width >= dp(720) ? 14 : 8) : 0;
     gutter += inset;
@@ -1197,6 +1197,7 @@ public class MainActivity extends Activity {
         }
     e.apply();
     Panel.update(this);
+    Routine.prune(radio.state);
     if (devices().isEmpty()) stopSync();
     render();
   }
@@ -1561,6 +1562,7 @@ public class MainActivity extends Activity {
           refreshAfterSlide = true;
           return;
         }
+        if (this.draft != null && root.getChildCount() > 0) return;
         if (feedback == null && !holding && this.editingGroup == null && discovered == null)
           render();
       };
@@ -1609,7 +1611,10 @@ public class MainActivity extends Activity {
   public void onBackPressed() {
     if (feedback != null || discovered != null) go(SETTINGS);
     else if (editingGroup != null) go(HOUSE);
-    else if (sceneEdit != null || ruleTime != -3) go(SCENES);
+    else if (draft != null && picking >= 0) {
+      picking = -1;
+      render();
+    } else if (sceneEdit != null || draft != null) go(SCENES);
     else if (page != REMOTE) go(REMOTE);
     else super.onBackPressed();
   }
@@ -2027,7 +2032,8 @@ public class MainActivity extends Activity {
   int page = REMOTE;
   boolean correcting, advanced, timers;
   String sceneEdit, editingGroup;
-  int ruleTime = -3;
+  Routine draft;
+  int picking = -1;
   LinearLayout shell, nav;
   ScrollView scroll;
 
@@ -2045,7 +2051,8 @@ public class MainActivity extends Activity {
     timers = false;
     sceneEdit = null;
     editingGroup = null;
-    ruleTime = -3;
+    draft = null;
+    picking = -1;
     render();
     scroll.scrollTo(0, 0);
   }
@@ -2684,8 +2691,12 @@ public class MainActivity extends Activity {
   }
 
   void scenePage(String k) {
+    if (draft != null) {
+      RoutineEditor.edit(this);
+      return;
+    }
     pageTitle("Scenes", title(k));
-    LinearLayout routines = sceneEdit == null && !group(k) ? columns() : root;
+    LinearLayout routines = sceneEdit == null ? columns() : root;
     LinearLayout card = panel();
     if (sceneEdit != null) {
       section(card, "Save " + sceneEdit.replaceFirst("^#", ""));
@@ -2790,8 +2801,7 @@ public class MainActivity extends Activity {
               .show();
         });
     panelParent = routines;
-    if (!group(k)) Routines.show(this, k);
-    else hint(root, "Select a single device in House to schedule routines.");
+    RoutineEditor.show(this, k);
     status = hint(root, "");
   }
 

@@ -2,7 +2,7 @@
 
 FanPilot is an open-source Android remote for compatible Bluetooth ceiling fans and lights. It supports handheld remotes, room groups, local schedules, and optional phone sync over Wi-Fi. FanPilot is licensed under [GPLv3](LICENSE).
 
-[Download FanPilot for Android](https://raw.githubusercontent.com/shalakolee/FanPilot/main/downloads/FanPilot-26.apk) · [Release notes](https://github.com/shalakolee/FanPilot/releases)
+[Download FanPilot for Android](https://raw.githubusercontent.com/shalakolee/FanPilot/main/downloads/FanPilot-27.apk) · [Release notes](https://github.com/shalakolee/FanPilot/releases)
 
 **Security notice** — A user reported “Harmful app blocked” for build 4. The cause remains unresolved. The Bluetooth changes in later builds do not resolve that warning. Keep Play Protect enabled and do not proceed past a security block.
 
@@ -23,7 +23,7 @@ Start here if your fixture works with [FanLamp Pro](https://play.google.com/stor
 
 ## Screenshots
 
-FanPilot 2.14 follows Android’s light and dark appearance automatically. These screenshots use sample rooms rendered with Robolectric on Android 14. The same remote adapts to a wider screen when you unfold the phone.
+FanPilot 2.15 follows Android’s light and dark appearance automatically. These screenshots use sample rooms rendered with Robolectric on Android 14. The same remote adapts to a wider screen when you unfold the phone.
 
 <p>
   <img src="docs/screenshots/remote.png" width="30%" alt="Room remote with glass brightness dial, white temperature and fan controls">
@@ -128,7 +128,24 @@ Estimates persist locally. They reflect phone broadcasts and observed remote pre
 
 The app exchanges AES-GCM authenticated estimates over local IPv4 Wi-Fi broadcasts (UDP 43982) on changes and approximately every 15 seconds. It shares light power, brightness, warmth, fan speed or mode and direction, each with its own timestamp. Use automatic clock settings. The newest field wins when both phones reconnect. Changes from another phone clear the selected scene and a changed fan speed or mode cancels local slowdown. Receiving estimates does not transmit Bluetooth commands. Room names, controller IDs, photos, schedules, and timers are not sent. Set schedules on one phone to avoid duplicate commands. There is no cloud relay. Guest networks, client isolation, VPNs, background restrictions and Wi-Fi power saving may interrupt delivery. Network state access is used to select Wi-Fi.
 
-**Scenes → Daily routines** on a fixture schedules daily commands by local time, sunrise or sunset. Solar schedules use manually entered home coordinates stored on the phone, shared across rooms. Tap a routine to delete it. Keep background sync running and the phone nearby for routines, phone timers and gradual slowdown. Android may delay or skip these while asleep. Avoid relying on them for time-critical shutoff.
+### Basic and advanced routines
+
+Open **Scenes → Daily routines**. Pick **Basic** for one room or a saved group. Pick **Advanced** to combine different actions at the same time. The first card uses your selected room or group. Tap **Change** to pick another target.
+
+For a nightly bedtime routine, choose **Advanced**, enter **Bedtime**, set **8 PM** and select **Every day**.
+
+| Target | Light | Fan |
+| --- | --- | --- |
+| Kids bedroom | Night | 3 |
+| Master bedroom | Keep | 5 |
+
+Use **+ Add room or group** for the second row, then **Save routine**. **Keep** sends no new command for that setting. **Run now** lets you try the saved routine without changing its schedule. You can pause, resume, edit or delete a routine from Scenes. Older single-action schedules still run and appear under **Earlier schedules** on the original fixture.
+
+<img src="docs/screenshots/routine.png" width="75%" alt="Advanced Bedtime routine with independent settings for two bedrooms">
+
+* Choose a clock time, sunrise or sunset and select the days of the week. Solar schedules share manually entered coordinates on this phone.
+* Membership is checked when the routine runs. Within one routine, **All devices** applies first, followed by saved groups in list order, then individual rooms. A more specific assignment overrides only the settings it changes. On three-speed fans, group levels 1–2, 3–4 and 5–6 select low, medium and high.
+* Enable background sync on the scheduling phone and keep it in Bluetooth range. Commands are sent in sequence. The scheduler checks roughly every 15 seconds and can start up to ten minutes late. Android can delay or skip a run while asleep. Use one phone for scheduling and avoid relying on routines for time-critical shutoff.
 
 ## Learn from a handheld remote
 

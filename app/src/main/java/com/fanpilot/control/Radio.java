@@ -101,11 +101,14 @@ class Radio {
     sendAs(key, key, cmd, a, x, y);
   }
 
+  boolean hasCapacity(int frames) {
+    return queue.size() + frames <= Math.max(18, state.names.getAll().size() * 12);
+  }
+
   void sendAs(String key, String target, int cmd, int a, int x, int y) {
     try {
       if (!ready(false)) return;
-      if (queue.size() + Protocol.formats(key).size()
-          > Math.max(18, state.names.getAll().size() * 12)) {
+      if (!hasCapacity(Protocol.formats(key).size())) {
         notice("Wait for pending commands");
         return;
       }
