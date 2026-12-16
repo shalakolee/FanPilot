@@ -1,0 +1,43 @@
+# FanPilot Lab plugins
+
+Install FanPilot Lab on Android 12 or later. Its package and settings are separate from the stable app. Stable updates are disabled in Lab. Keep Play Protect enabled and stop if Android blocks an installation.
+
+## Connect a Hatch Rest
+
+1. Install the separate Rest Remote APK. It has no launcher icon. Open FanPilot Lab and choose **Settings → Plugins → Rest Remote**. The plugin is also available during initial room setup.
+2. Close Hatch Sleep, enable Bluetooth, tap **Find nearby Rest** and grant Nearby devices to Rest Remote. Select your device. Connecting alone sends no light or sound change.
+3. On HBREST2, try **Soft light** first. Verify the physical light changes. Start at low volume before choosing a sound. Sound selection uses tracks stored on the device.
+4. Use **Manage in Android** to remove the plugin. It owns its Bluetooth connection and requests no internet permission or Hatch login.
+
+**Hardware status** — HBREST2 support is experimental. The plugin sends Bluetooth writes directly. Its command format is inferred and has not been verified on a physical HBREST2. Firmware may require prior setup or authorization. Sliders start at defaults. Acknowledgment does not prove a setting changed. A timeout keeps the previous estimate. Original Rest uses a separate protocol with status reads.
+
+If discovery fails, move closer and disconnect other Bluetooth clients. An already provisioned Rest may need to be offline for Bluetooth mode. If convenient, temporarily pause Wi-Fi for just that Rest at the router, retry, then restore access. Avoid a factory reset. [Hatch describes offline use and initial setup here](https://help.hatch.co/hc/en-us/articles/26824119041303).
+
+## Create a room remote
+
+Under **Settings → Plugins**, choose **Create** or **Import JSON** and review the buttons before installing. Try [Bedtime](../examples/bedtime.json). A file can combine night, relax, focus, fanOff and allOff actions for FanPilot fixtures and groups. It cannot run code or add a radio protocol.
+
+## Add a device integration
+
+Build an independent Android application with its own package name. Use [Rest Remote](../hatch/src/main/AndroidManifest.xml) as an example. Declare the following inside its application element.
+
+```xml
+<activity android:name=".RemoteActivity" android:exported="true" android:label="My remote">
+  <intent-filter>
+    <action android:name="com.fanpilot.plugin.OPEN"/>
+    <category android:name="android.intent.category.DEFAULT"/>
+  </intent-filter>
+  <meta-data android:name="com.fanpilot.plugin.VERSION" android:value="1"/>
+  <meta-data android:name="com.fanpilot.plugin.DESCRIPTION" android:value="Local room controls"/>
+</activity>
+```
+
+Lab lists exported version 1 activities and launches the selected component explicitly. No credentials, fixture data or permissions are passed. Any app can declare this interface, so check the package and install only trusted APKs. Any caller can open an exported activity. Require user interaction before sending commands. Version 1 supports opening a remote. It has no background routines API.
+
+Build with JDK 17, Android SDK 35 and Gradle 8.11.1 from the repository root.
+
+```sh
+gradle :app:assembleDebug :hatch:assembleDebug :app:testDebugUnitTest :hatch:testDebugUnitTest
+```
+
+Protocol references include [pyhatchbabyrest](https://pypi.org/project/pyhatchbabyrest/), [homebridge-hatch-baby-rest](https://github.com/dgreif/homebridge-hatch-baby-rest), [Hatch state fields](https://github.com/dahlb/hatch_rest_api) and [Bluetooth framing](https://github.com/redi2001/hatch-rest-esphome/blob/home/flasher/stock_protocol.py). State fields used over Wi-Fi may differ from accepted Bluetooth commands.

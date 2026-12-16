@@ -12,6 +12,83 @@ import org.robolectric.annotation.*;
 @Config(sdk = 34)
 public class GroupTest {
   @Test
+  @Config(packageName = "com.fanpilot.control.preview")
+  public void previewDoesNotUpdateFromStable() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    a.go(MainActivity.SETTINGS);
+    assertNull(find(a.root, "Check for updates"));
+    assertNotNull(find(a.root, "Plugin preview"));
+    a.updater.check(true);
+    assertFalse(a.updater.checking);
+  }
+
+  @Test
+  public void createExportImportAndRemoveRoomPlugin() throws Exception {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    a.go(MainActivity.SETTINGS);
+    find(a.root, "Plugins").performClick();
+    find(a.root, "Create").performClick();
+    a.plugins.draft.controls.remove("night");
+    find(a.root, "Review plugin").performClick();
+    assertEquals(0, a.plugins.installed().size());
+    find(a.root, "Install plugin").performClick();
+    Plugin p = a.plugins.installed().get(0);
+    assertFalse(p.controls.contains("night"));
+    Plugin copy = PluginPage.load(new java.io.ByteArrayInputStream(p.encode().getBytes("UTF-8")));
+    assertEquals(p.controls, copy.controls);
+    a.plugins.inspect(copy);
+    assertNotNull(find(a.root, "Replace plugin"));
+    a.plugins.show(null);
+    find(a.root, "Remove").performClick();
+    org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().getButton(-1).performClick();
+    org.robolectric.shadows.ShadowLooper.idleMainLooper();
+    assertTrue(a.plugins.installed().isEmpty());
+  }
+
+  @Test
+  public void rejectUnrecognizedPluginContent() {
+    String json = Plugin.template().encode();
+    for (String bad :
+        new String[] {
+          json + "1",
+          json.replace("fanpilot", "javascript"),
+          json.replace("night", "unknown"),
+          json.replace("night", "relax"),
+          json.replace("night", "http://example.com"),
+          new String(new char[4097])
+        }) {
+      assertThrows(
+          Exception.class,
+          () -> PluginPage.load(new java.io.ByteArrayInputStream(bad.getBytes("UTF-8"))));
+    }
+  }
+
+  @Test
+  public void androidPluginsAreExplicitAndIsolated() {
+    MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+    android.content.Intent query =
+        new android.content.Intent("com.fanpilot.plugin.OPEN")
+            .addCategory(android.content.Intent.CATEGORY_DEFAULT);
+    android.content.pm.ResolveInfo ri = new android.content.pm.ResolveInfo();
+    android.content.pm.ActivityInfo activity =
+        ri.activityInfo = new android.content.pm.ActivityInfo();
+    activity.name = "example.Remote";
+    activity.packageName = "example";
+    activity.applicationInfo = new android.content.pm.ApplicationInfo();
+    activity.exported = true;
+    activity.nonLocalizedLabel = "Example device";
+    activity.metaData = new android.os.Bundle();
+    activity.metaData.putInt("com.fanpilot.plugin.VERSION", 1);
+    org.robolectric.Shadows.shadowOf(a.getPackageManager()).addResolveInfoForIntent(query, ri);
+    a.plugins.show(null);
+    find(a.root, "Example device").performClick();
+    android.content.Intent sent = org.robolectric.Shadows.shadowOf(a).getNextStartedActivity();
+    assertEquals("example", sent.getComponent().getPackageName());
+    assertNull(sent.getExtras());
+    assertNull(sent.getData());
+  }
+
+  @Test
   public void sceneFadesToExactMixAndZeroKeepsMemory() {
     MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
     a.saveFixture("a", "Office");
@@ -1101,7 +1178,11 @@ public class GroupTest {
     assertEquals(Arrays.asList(35, 111, 17, 16), calls);
     find(a.nav, "Settings").performClick();
     assertNotNull(find(a.root, "Rename"));
-    assertNotNull(find(a.root, "Check for updates"));
+    assertNotNull(find(a.root, "Plugins"));
+    assertNotNull(
+        find(
+            a.root,
+            a.getPackageName().endsWith(".preview") ? "Plugin preview" : "Check for updates"));
     find(a.nav, "House").performClick();
     assertNotNull(find(a.root, "Create group"));
     find(a.nav, "Scenes").performClick();
@@ -1444,7 +1525,11 @@ public class GroupTest {
         find(a.root, "Living room").getParent().getParent().getParent());
     a.go(MainActivity.SETTINGS);
     assertNotNull(find(a.root, "Take photo"));
-    assertNotNull(find(a.root, "Check for updates"));
+    assertNotNull(find(a.root, "Plugins"));
+    assertNotNull(
+        find(
+            a.root,
+            a.getPackageName().endsWith(".preview") ? "Plugin preview" : "Check for updates"));
     a.go(MainActivity.SCENES);
     assertNotNull(find(a.root, "Daily routines"));
   }
@@ -1713,9 +1798,12 @@ public class GroupTest {
     }
     a.go(MainActivity.SETTINGS);
     assertTrue(a.updater.automatic());
-    find(a.root, "Automatic checks · On").performClick();
+    boolean lab = a.getPackageName().endsWith(".preview");
+    if (lab) a.updater.toggleAutomatic();
+    else find(a.root, "Automatic checks · On").performClick();
     assertFalse(a.updater.automatic());
-    assertNotNull(find(a.root, "Automatic checks · Off"));
+    if (lab) assertNull(find(a.root, "Automatic checks · Off"));
+    else assertNotNull(find(a.root, "Automatic checks · Off"));
     a.updater.check(false);
     assertFalse(a.updater.checking);
   }

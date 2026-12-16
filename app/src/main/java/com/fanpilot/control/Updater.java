@@ -117,6 +117,7 @@ final class Updater {
   }
 
   void check(boolean manual) {
+    if (a.getPackageName().endsWith(".preview")) return;
     if (checking || a.isDestroyed() || a.isFinishing()) return;
     long elapsed = System.currentTimeMillis() - p.getLong("lastCheck", 0);
     if (!manual && (!automatic() || elapsed >= 0 && elapsed < CHECK_INTERVAL)) return;
@@ -247,7 +248,7 @@ final class Updater {
 
     Intent i = new Intent(Intent.ACTION_VIEW);
     i.setDataAndType(
-        Uri.parse("content://com.fanpilot.control.updates/apk"),
+        Uri.parse("content://com.fanpilot.control.preview.updates/apk"),
         "application/vnd.android.package-archive");
     i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
     try {

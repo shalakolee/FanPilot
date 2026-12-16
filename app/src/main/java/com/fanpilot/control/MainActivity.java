@@ -12,6 +12,7 @@ import java.io.*;
 import java.util.*;
 
 public class MainActivity extends Activity {
+  PluginPage plugins;
   boolean dark;
   int BG = 0xff1c0e19,
       PANEL = 0xff361e2f,
@@ -149,12 +150,14 @@ public class MainActivity extends Activity {
     }
     names = getSharedPreferences("names", 0);
     prefs = getSharedPreferences("settings", 0);
+    plugins = new PluginPage(this);
     radio = new Radio(this);
     updater = new Updater(this);
     selected = prefs.getString("room", null);
     house = "house".equals(getIntent().getAction());
     page = house ? HOUSE : REMOTE;
     if (state != null) {
+      plugins.restore(state);
       page = state.getInt("tab", page);
       house = page == HOUSE;
       advanced = state.getBoolean("modes");
@@ -248,6 +251,7 @@ public class MainActivity extends Activity {
   @Override
   protected void onSaveInstanceState(Bundle out) {
     super.onSaveInstanceState(out);
+    plugins.save(out);
     out.putInt("tab", page);
     out.putBoolean("modes", advanced);
     out.putBoolean("timers", timers);
@@ -425,6 +429,10 @@ public class MainActivity extends Activity {
       return;
     }
     if (page == SETTINGS) {
+      if (plugins.open) {
+        plugins.render();
+        return;
+      }
       if (discovered != null) discoveryPage();
       else settingsPage(k);
       return;
@@ -580,6 +588,8 @@ public class MainActivity extends Activity {
           MUTED);
       action(l, "Learn from remote", GOLD, this::learnRemote);
       action(l, "Auto detect", CHIP, this::learn);
+      action(l, "Plugins", CHIP, () -> plugins.show(null));
+      plugins.shortcuts(l);
       status = label(l, "Profiles and room photos stay on this phone.", 14, MUTED);
       return;
     }
@@ -1426,6 +1436,10 @@ public class MainActivity extends Activity {
 
   protected void onActivityResult(int req, int code, Intent data) {
     super.onActivityResult(req, code, data);
+    if (req == PluginPage.IMPORT || req == PluginPage.EXPORT) {
+      plugins.result(req, code, data);
+      return;
+    }
     if (req == CameraProvider.REQUEST) {
       cameraResult(code);
       return;
@@ -1597,6 +1611,7 @@ public class MainActivity extends Activity {
   final Runnable refreshHome =
       () -> {
         readEstimates();
+        if (plugins.open) return;
         if (sliding()) {
           refreshAfterSlide = true;
           return;
@@ -1633,6 +1648,7 @@ public class MainActivity extends Activity {
   public void onStart() {
     isStarted = true;
     super.onStart();
+    if (plugins.open && !plugins.editing) render();
     radio.state.expire(System.currentTimeMillis());
     HomeState.listener = refreshHome;
     updater.p.registerOnSharedPreferenceChangeListener(updater.listener);
@@ -1648,7 +1664,8 @@ public class MainActivity extends Activity {
   }
 
   public void onBackPressed() {
-    if (feedback != null || discovered != null) go(SETTINGS);
+    if (plugins.open) plugins.back();
+    else if (feedback != null || discovered != null) go(SETTINGS);
     else if (editingGroup != null) go(HOUSE);
     else if (draft != null && picking >= 0) {
       picking = -1;
@@ -1767,6 +1784,7 @@ public class MainActivity extends Activity {
       status = hint(root, "");
       return;
     }
+    plugins.shortcuts(root);
     label(root, lightSummary(ALL), 14, MUTED);
     LinearLayout actions = box(root, true);
     action(
@@ -2077,6 +2095,7 @@ public class MainActivity extends Activity {
   ScrollView scroll;
 
   void go(int p) {
+    plugins.close();
     visibleCode = null;
     if (feedback != null) {
       feedback.cancel();
@@ -2307,6 +2326,7 @@ public class MainActivity extends Activity {
 
   void settingsPage(String k) {
     pageTitle("Settings", null);
+    action(root, "Plugins", CHIP, () -> plugins.show(null));
     updateNotice = action(root, "", GOLD, updater::offer);
     updateIndicator();
     LinearLayout secondary = columns(), primary = panelParent;
@@ -2433,16 +2453,21 @@ public class MainActivity extends Activity {
     }
     panelParent = k == null || group(k) ? primary : secondary;
     LinearLayout update = panel();
-    section(update, "Updates");
-    hint(update, versionLabel());
-    action(update, "Check for updates", CHIP, () -> updater.check(true));
-    action(
-        update,
-        updater.automatic() ? "Automatic checks · On" : "Automatic checks · Off",
-        updater.automatic() ? MINT : CHIP,
-        updater::toggleAutomatic);
-    hint(update, "Signed updates from GitHub. Android asks before installing.");
-    small(update, "Install downloaded update", updater::install);
+    if (getPackageName().endsWith(".preview")) {
+      section(update, "Plugin preview");
+      hint(update, "Separate installation · Stable updates disabled");
+    } else {
+      section(update, "Updates");
+      hint(update, versionLabel());
+      action(update, "Check for updates", CHIP, () -> updater.check(true));
+      action(
+          update,
+          updater.automatic() ? "Automatic checks · On" : "Automatic checks · Off",
+          updater.automatic() ? MINT : CHIP,
+          updater::toggleAutomatic);
+      hint(update, "Signed updates from GitHub. Android asks before installing.");
+      small(update, "Install downloaded update", updater::install);
+    }
     if (k != null && !group(k)) small(primary, "Remove " + title(k), () -> removeDevice(k));
     status = hint(root, "");
   }

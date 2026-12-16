@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+ <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
+ <application android:theme="@android:style/Theme.Material.NoActionBar" android:label="Rest Remote" android:allowBackup="false" android:icon="@drawable/rest">
+  <activity android:name="com.fanpilot.hatch.HatchActivity" android:exported="true">
+   <intent-filter>
+    <action android:name="com.fanpilot.plugin.OPEN"/>
+    <category android:name="android.intent.category.DEFAULT"/>
+   </intent-filter>
+   <meta-data android:name="com.fanpilot.plugin.VERSION" android:value="1"/>
+   <meta-data android:name="com.fanpilot.plugin.DESCRIPTION" android:value="Hatch Rest · Local Bluetooth"/>
+  </activity>
+ </application>
+</manifest>

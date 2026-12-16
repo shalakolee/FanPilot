@@ -13,7 +13,7 @@ public final class CameraProvider extends ContentProvider {
   static final int REQUEST = 17;
   static final int GRANTS =
       Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
-  static final String AUTHORITY = "com.fanpilot.control.camera";
+  static final String AUTHORITY = "com.fanpilot.control.preview.camera";
 
   static Uri uri(String token) {
     return Uri.parse("content://" + AUTHORITY + "/" + token + ".jpg");

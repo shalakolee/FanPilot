@@ -1,0 +1,129 @@
+package com.fanpilot.hatch;
+
+import java.io.ByteArrayOutputStream;
+import java.nio.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import org.json.*;
+
+// Experimental HBREST2. Only light/audio fields are exposed, never arbitrary JSON.
+final class Rest2 {
+  static final UUID SERVICE = RestLink.uuid("02340000"),
+      WRITE = RestLink.uuid("02340003"),
+      NOTIFY = RestLink.uuid("02340004"),
+      DIS = UUID.fromString("0000180a-0000-1000-8000-00805f9b34fb"),
+      MODEL = UUID.fromString("00002a24-0000-1000-8000-00805f9b34fb"),
+      CCC = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
+  static final int[] IDS = {
+    19998, 10142, 10137, 10143, 10138, 10141, 10139, 10140, 10148, 10192, 10193, 10194
+  };
+
+  static boolean matches(String name) {
+    return "RIOT".equalsIgnoreCase(name.trim()) || "HBREST2".equalsIgnoreCase(name.trim());
+  }
+
+  static int soundId(int track) {
+    for (int i = 0; i < IDS.length; i++) if (RestState.TRACK[i] == track) return IDS[i];
+    throw new IllegalArgumentException();
+  }
+
+  static JSONObject color(int rgb, int level) throws JSONException {
+    return new JSONObject()
+        .put("id", level == 0 ? 9998 : 9999)
+        .put("r", ((rgb >> 16) & 255) * 257)
+        .put("g", ((rgb >> 8) & 255) * 257)
+        .put("b", (rgb & 255) * 257)
+        .put("w", 0)
+        .put("i", level * 257);
+  }
+
+  static JSONObject change(RestState state, String control, int value) throws JSONException {
+    if (value < 0 || value > (control.equals("color") ? 0xffffff : 255))
+      throw new IllegalArgumentException();
+    JSONObject current = new JSONObject();
+    switch (control) {
+      case "volume":
+        current.put("sound", new JSONObject().put("v", value * 257));
+        break;
+      case "power":
+        if (value != 0 && value != 1) throw new IllegalArgumentException();
+        current.put("playing", value == 0 ? "none" : "remote").put("srId", 0).put("step", 0);
+        if (value == 1)
+          current
+              .put("paused", false)
+              .put("color", color(0xffaa55, 48))
+              .put("sound", new JSONObject().put("id", 19998));
+        break;
+      case "color":
+      case "light":
+        int rgb = control.equals("color") ? value : state.color;
+        int level = control.equals("light") ? value : state.level == 0 ? 48 : state.level;
+        current.put("color", color(level == 0 ? 0 : rgb, level));
+        if (!state.on && level > 0)
+          current.put("playing", "remote").put("paused", false).put("step", 0).put("srId", 0);
+        break;
+      case "sound":
+        JSONObject sound =
+            new JSONObject()
+                .put("id", soundId(value))
+                .put("mute", false)
+                .put("until", "indefinite");
+        if (value != 0) sound.put("v", Math.min(65535, state.volume * 257));
+        current
+            .put("playing", "remote")
+            .put("paused", false)
+            .put("step", value == 0 ? 0 : 1)
+            .put("srId", 0)
+            .put("sound", sound);
+        break;
+      default:
+        throw new IllegalArgumentException();
+    }
+    return new JSONObject().put("state", new JSONObject().put("current", current));
+  }
+
+  static ArrayDeque<byte[]> packets(JSONObject request) {
+    byte[] bytes = request.toString().getBytes(StandardCharsets.UTF_8);
+    ArrayDeque<byte[]> result = new ArrayDeque<>();
+    for (int i = 0; i < bytes.length; i += 16) {
+      int count = Math.min(16, bytes.length - i);
+      int header = i / 16 | (i + count == bytes.length ? Integer.MIN_VALUE : 0);
+      result.add(
+          ByteBuffer.allocate(4 + count)
+              .order(ByteOrder.LITTLE_ENDIAN)
+              .putInt(header)
+              .put(bytes, i, count)
+              .array());
+    }
+    return result;
+  }
+
+  private final ByteArrayOutputStream input = new ByteArrayOutputStream();
+  private int expected;
+
+  JSONObject receive(byte[] packet) {
+    if (packet == null || packet.length < 5) return null;
+    int tag = ByteBuffer.wrap(packet).order(ByteOrder.LITTLE_ENDIAN).getInt();
+    int index = tag & Integer.MAX_VALUE;
+    if (index == 0) {
+      input.reset();
+      expected = 0;
+    }
+    if (index != expected || input.size() + packet.length - 4 > 8192) {
+      input.reset();
+      expected = 0;
+      return null;
+    }
+    input.write(packet, 4, packet.length - 4);
+    expected++;
+    if (tag >= 0) return null;
+    String json = new String(input.toByteArray(), StandardCharsets.UTF_8).trim();
+    input.reset();
+    expected = 0;
+    try {
+      return new JSONObject(json);
+    } catch (JSONException bad) {
+      return null;
+    }
+  }
+}

@@ -1,0 +1,341 @@
+package com.fanpilot.hatch;
+
+import android.app.Activity;
+import android.bluetooth.*;
+import android.bluetooth.le.BluetoothLeScanner;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.os.Bundle;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+
+public final class HatchActivity extends Activity {
+  final HatchActivity a = this;
+  RestLink rest;
+  BluetoothLeScanner scanner;
+  boolean wide;
+  LinearLayout root, panelParent;
+  int INK = 0xfff6fbfa,
+      BG = 0xff0b1a20,
+      PANEL = 0xff152c34,
+      CHIP = 0xff24434c,
+      MUTED = 0xffaec5ca,
+      GOLD = 0xffffbf8e,
+      MINT = 0xff9be3d1;
+
+  public void onCreate(Bundle saved) {
+    super.onCreate(saved);
+    if ((getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+        != Configuration.UI_MODE_NIGHT_YES) {
+      INK = 0xff17373a;
+      BG = 0xffeff5f4;
+      PANEL = Color.WHITE;
+      CHIP = 0xffe3efee;
+      MUTED = 0xff446763;
+      GOLD = 0xff934320;
+      MINT = 0xff076860;
+    }
+    getWindow().setStatusBarColor(BG);
+    getWindow().setNavigationBarColor(BG);
+    ScrollView scroll = new ScrollView(this);
+    scroll.setBackgroundColor(BG);
+    scroll.setOnApplyWindowInsetsListener(
+        (v, insets) -> {
+          Insets bars =
+              insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+          v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+          return insets;
+        });
+    root = box(null, false);
+    scroll.addView(root);
+    setContentView(scroll);
+    if (BG == 0xffeff5f4 && getWindow().getInsetsController() != null)
+      getWindow().getInsetsController().setSystemBarsAppearance(24, 24);
+    rest = new RestLink(this, this::render);
+  }
+
+  public void onStart() {
+    super.onStart();
+    render();
+  }
+
+  public void onStop() {
+    rest.close();
+    super.onStop();
+  }
+
+  void scan() {
+    String[] perms = {
+      android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT
+    };
+    if (checkSelfPermission(perms[0]) != 0 || checkSelfPermission(perms[1]) != 0) {
+      requestPermissions(perms, 10);
+      return;
+    }
+    try {
+      BluetoothAdapter adapter = getSystemService(BluetoothManager.class).getAdapter();
+      scanner = adapter == null ? null : adapter.getBluetoothLeScanner();
+      if (scanner == null) {
+        rest.error("Turn on Bluetooth and retry.");
+        return;
+      }
+      rest.scan();
+    } catch (RuntimeException e) {
+      rest.error("Check Bluetooth permissions.");
+    }
+  }
+
+  public void onRequestPermissionsResult(int request, String[] p, int[] results) {
+    super.onRequestPermissionsResult(request, p, results);
+    if (request == 10 && results.length == 2 && results[0] == 0 && results[1] == 0) scan();
+    else rest.error("Allow Nearby devices to find your Rest.");
+  }
+
+  void render() {
+    wide = getResources().getConfiguration().screenWidthDp >= 640;
+    root.removeAllViews();
+    panelParent = root;
+    int gutter = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 900) / 2));
+    root.setPadding(gutter, dp(12), gutter, dp(32));
+    label(root, "Rest Remote", 30, INK);
+    hint(root, "Hatch Rest  ·  Local Bluetooth");
+    restPage();
+    small(root, "Back to FanPilot", this::finish);
+  }
+
+  void section(LinearLayout card, String text) {
+    label(card, text, 19, INK).setTypeface(Typeface.DEFAULT_BOLD);
+  }
+
+  void hint(LinearLayout card, String text) {
+    label(card, text, 14, MUTED);
+  }
+
+  void small(LinearLayout card, String text, Runnable run) {
+    TextView t = action(card, text, CHIP, run);
+    t.setBackgroundColor(0);
+    t.setTextColor(MINT);
+  }
+
+  int dp(int v) {
+    return Math.round(getResources().getDisplayMetrics().density * v);
+  }
+
+  GradientDrawable fill(int color, int radius) {
+    GradientDrawable d = new GradientDrawable();
+    d.setColor(color);
+    d.setCornerRadius(dp(radius));
+    return d;
+  }
+
+  LinearLayout box(LinearLayout parent, boolean row) {
+    LinearLayout l = new LinearLayout(this);
+    l.setOrientation(row ? 0 : 1);
+    l.setBaselineAligned(false);
+    l.setGravity(Gravity.CENTER_VERTICAL);
+    if (parent != null) parent.addView(l, new LinearLayout.LayoutParams(-1, -2));
+    return l;
+  }
+
+  TextView label(LinearLayout parent, String s, int size, int color) {
+    TextView t = new TextView(this);
+    t.setText(s);
+    t.setTextColor(color);
+    t.setTextSize(size);
+    t.setPadding(dp(4), dp(6), dp(4), dp(6));
+    if (size >= 20) t.setTypeface(Typeface.DEFAULT_BOLD);
+    parent.addView(t);
+    return t;
+  }
+
+  TextView action(LinearLayout parent, String s, int color, Runnable r) {
+    TextView t = label(parent, s, 15, color == CHIP ? INK : BG);
+    t.setGravity(Gravity.CENTER);
+    t.setTypeface(Typeface.DEFAULT_BOLD);
+    t.setMinHeight(dp(48));
+    t.setMinWidth(dp(44));
+    t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33888888), fill(color, 16), null));
+    LinearLayout.LayoutParams p =
+        parent.getOrientation() == 0
+            ? new LinearLayout.LayoutParams(0, -2, 1)
+            : new LinearLayout.LayoutParams(-1, -2);
+    p.setMargins(dp(3), dp(4), dp(3), dp(4));
+    t.setLayoutParams(p);
+    t.setOnClickListener(v -> r.run());
+    return t;
+  }
+
+  LinearLayout columns() {
+    if (!wide) return root;
+    LinearLayout row = box(root, true);
+    row.setGravity(Gravity.TOP);
+    for (int i = 0; i < 2; i++) {
+      LinearLayout col = box(null, false);
+      col.setGravity(Gravity.TOP);
+      LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+      if (i == 0) params.setMarginEnd(dp(8));
+      else params.setMarginStart(dp(8));
+      row.addView(col, params);
+    }
+    panelParent = (LinearLayout) row.getChildAt(0);
+    return (LinearLayout) row.getChildAt(1);
+  }
+
+  LinearLayout panel() {
+    LinearLayout l = box(panelParent, false);
+    l.setPadding(dp(12), dp(12), dp(12), dp(14));
+    l.setBackground(fill(PANEL, 26));
+    ((LinearLayout.LayoutParams) l.getLayoutParams()).topMargin = dp(14);
+    return l;
+  }
+
+  void restPage() {
+    LinearLayout other = a.columns(), card = a.panel();
+    RestState s = rest.state;
+    a.section(card, rest.message);
+    if (rest.gatt == null) {
+      a.hint(
+          card,
+          "For Rest 2nd Gen (HBREST2) and original Rest. Close Hatch Sleep and stay nearby. No"
+              + " sign-in.");
+      a.action(
+          card,
+          rest.scan == null ? "Find nearby Rest" : "Stop scan",
+          a.GOLD,
+          () -> {
+            if (rest.scan != null) {
+              rest.stopScan();
+              rest.message = "Scan stopped";
+              a.render();
+            } else scan();
+          });
+      for (BluetoothDevice d : rest.found.values()) {
+        String address = d.getAddress();
+        a.action(
+            card,
+            "Connect · " + address.substring(address.length() - 8),
+            a.CHIP,
+            () -> rest.connect(d));
+      }
+      return;
+    }
+    LinearLayout row = a.box(card, true);
+    if (!rest.busy && rest.second == null) a.action(row, "Refresh", a.CHIP, rest::read);
+    a.action(
+        row,
+        "Disconnect",
+        a.CHIP,
+        () -> {
+          rest.close();
+          a.render();
+        });
+    if (s == null) return;
+    boolean gen2 = rest.second != null;
+    if (gen2)
+      hint(
+          card,
+          "Experimental · Sliders start at defaults. Check changes on your Rest. Start with a low"
+              + " volume.");
+    a.panelParent = other;
+    LinearLayout controls = a.panel();
+    for (String c : Arrays.asList("power", "light", "color", "volume", "sound")) {
+      if (gen2 && c.equals("power")) {
+        LinearLayout power = box(card, true);
+        action(power, "Soft light", GOLD, () -> set("color", 0xffaa55));
+        action(power, "All off", CHIP, () -> set(c, 0));
+      } else if (c.equals("power"))
+        a.action(
+            card,
+            s.on ? "Power · On" : "Power · Off",
+            s.on ? a.GOLD : a.CHIP,
+            () -> set(c, s.on ? 0 : 1));
+      if (c.equals("light")) slider(controls, c, "Brightness", s.level);
+      if (c.equals("volume")) slider(controls, c, "Volume", s.volume);
+      if (c.equals("color")) {
+        a.section(controls, "Light color");
+        LinearLayout colors = a.box(controls, true);
+        for (int color : new int[] {0xff5544, 0xffaa55, 0xffffff, 0x65eaca, 0x5997ff, 0xbb87ff}) {
+          TextView swatch =
+              a.action(
+                  colors, s.color == color ? "✓" : "", 0xff000000 | color, () -> set(c, color));
+          swatch.setMinWidth(0);
+          GradientDrawable tile = fill(0xff000000 | color, 16);
+          tile.setStroke(a.dp(1), 0x66818b8b);
+          swatch.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33888888), tile, null));
+          swatch.setTextColor(Color.BLACK);
+          swatch.setContentDescription(String.format(Locale.ROOT, "Color #%06X", color));
+        }
+        if (!gen2)
+          a.action(
+              controls, "Rainbow", s.color == 0xfefefe ? a.MINT : a.CHIP, () -> set(c, 0xfefefe));
+      }
+      if (c.equals("sound")) {
+        a.section(controls, "Sound");
+        LinearLayout sounds = null;
+        for (int i = 0; i < RestState.TRACK.length; i++) {
+          if (i % 3 == 0) sounds = a.box(controls, true);
+          int n = RestState.TRACK[i];
+          TextView b =
+              a.action(sounds, RestState.SOUND[i], s.track == n ? a.MINT : a.CHIP, () -> set(c, n));
+          b.setTextSize(14);
+          b.setMinWidth(0);
+        }
+      }
+    }
+    if (rest.busy) disable(controls);
+  }
+
+  void disable(android.view.View view) {
+    view.setEnabled(false);
+    if (view instanceof LinearLayout)
+      for (int i = 0; i < ((LinearLayout) view).getChildCount(); i++)
+        disable(((LinearLayout) view).getChildAt(i));
+  }
+
+  void slider(LinearLayout l, String c, String label, int value) {
+    TextView title = a.label(l, label + " · " + Math.round(value / 2.55f) + "%", 16, a.INK);
+    SeekBar bar = new SeekBar(a);
+    bar.setMax(255);
+    bar.setProgress(value);
+    bar.setContentDescription(label);
+    bar.setProgressTintList(ColorStateList.valueOf(a.GOLD));
+    bar.setThumbTintList(ColorStateList.valueOf(a.MINT));
+    l.addView(bar, -1, a.dp(52));
+    bar.setOnSeekBarChangeListener(
+        new SeekBar.OnSeekBarChangeListener() {
+          boolean moving;
+
+          public void onStartTrackingTouch(SeekBar b) {
+            moving = true;
+          }
+
+          public void onProgressChanged(SeekBar b, int n, boolean user) {
+            title.setText(label + " · " + Math.round(n / 2.55f) + "%");
+            if (user && !moving) set(c, n);
+          }
+
+          public void onStopTrackingTouch(SeekBar b) {
+            moving = false;
+            set(c, b.getProgress());
+          }
+        });
+  }
+
+  void set(String c, int n) {
+    if (rest.busy) return;
+    if (c.equals("volume") && n > 128) {
+      new android.app.AlertDialog.Builder(this)
+          .setTitle("Set volume to " + Math.round(n / 2.55f) + "%?")
+          .setMessage("High volume can be loud near a bed.")
+          .setPositiveButton("Set volume", (d, w) -> rest.write(c, n))
+          .setNegativeButton("Cancel", (d, w) -> render())
+          .setOnCancelListener(d -> render())
+          .show();
+      return;
+    }
+    rest.write(c, n);
+  }
+}

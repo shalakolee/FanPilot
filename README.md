@@ -1,5 +1,7 @@
 # <img src="docs/icon.png" width="48" alt=""> FanPilot
 
+> **Plugin branch** · [Install plugins or create your own](docs/plugins.md). FanPilot Lab installs alongside FanPilot. The stable download below does not include plugin support.
+
 FanPilot is an open-source Android remote for compatible Bluetooth ceiling fans and lights. It supports handheld remotes, room groups, local schedules, and optional phone sync over Wi-Fi. FanPilot is licensed under [GPLv3](LICENSE).
 
 [Download FanPilot for Android](https://raw.githubusercontent.com/shalakolee/FanPilot/main/downloads/FanPilot-29.apk) · [Release notes](https://github.com/shalakolee/FanPilot/releases)

@@ -1,0 +1,1 @@
+{"schema":1,"id":"example.bedtime","name":"Bedtime","driver":"fanpilot","controls":["night","fanOff","allOff"]}

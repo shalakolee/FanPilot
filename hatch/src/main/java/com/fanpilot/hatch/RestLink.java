@@ -1,0 +1,370 @@
+package com.fanpilot.hatch;
+
+import android.bluetooth.*;
+import android.bluetooth.le.*;
+import android.os.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+
+final class RestLink {
+  static UUID uuid(String prefix) {
+    return UUID.fromString(prefix + "-5efd-47eb-9c1a-de53f7a2b232");
+  }
+
+  static final UUID INFO = uuid("02260001"),
+      CONTROL = uuid("02240001"),
+      FEEDBACK = uuid("02260002"),
+      TX = uuid("02240002");
+  final HatchActivity app;
+  final Runnable update;
+  final Handler h = new Handler(Looper.getMainLooper());
+  final Map<String, BluetoothDevice> found = new LinkedHashMap<>();
+  BluetoothGatt gatt;
+  BluetoothGattCharacteristic feedback, tx;
+  ScanCallback scan;
+  RestState state;
+  boolean busy;
+  Rest2 second;
+  final ArrayDeque<byte[]> writes = new ArrayDeque<>();
+  String pending;
+  int pendingValue;
+  boolean sentLast;
+  String reply;
+  final Runnable noReply = () -> complete(null);
+
+  void complete(String result) {
+    if (pending == null) return;
+    h.removeCallbacks(noReply);
+    h.removeCallbacks(timeout);
+    if ("OK".equalsIgnoreCase(result)) {
+      state.change(pending, pendingValue);
+      message = "Rest acknowledged · Check the device";
+    } else if (result == null) {
+      message = "Sent · No confirmation from Rest";
+    } else {
+      message = "Rest declined this request";
+    }
+    pending = null;
+    busy = false;
+    update.run();
+  }
+
+  final Runnable timeout = () -> error("Rest timed out. Move closer and reconnect.");
+
+  void nextPart() {
+    try {
+      byte[] bytes = writes.remove();
+      sentLast = writes.isEmpty();
+      tx.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+      tx.setValue(bytes);
+      if (!gatt.writeCharacteristic(tx)) error("Rest did not accept a Bluetooth write.");
+    } catch (RuntimeException e) {
+      error("Bluetooth unavailable.");
+    }
+  }
+
+  void subscribe(BluetoothGatt g) {
+    BluetoothGattDescriptor descriptor = feedback.getDescriptor(Rest2.CCC);
+    try {
+      if (descriptor == null || !g.setCharacteristicNotification(feedback, true)) {
+        error("Rest notifications unavailable.");
+        return;
+      }
+      descriptor.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+      if (!g.writeDescriptor(descriptor)) error("Could not enable Rest replies.");
+    } catch (RuntimeException e) {
+      error("Bluetooth unavailable.");
+    }
+  }
+
+  String message = "Find your Rest nearby";
+
+  RestLink(HatchActivity app, Runnable update) {
+    this.app = app;
+    this.update = update;
+  }
+
+  void stopScan() {
+    if (scan != null)
+      try {
+        app.scanner.stopScan(scan);
+      } catch (RuntimeException ignored) {
+      }
+    scan = null;
+  }
+
+  void close() {
+    h.removeCallbacksAndMessages(null);
+    stopScan();
+    found.clear();
+    BluetoothGatt old = gatt;
+    gatt = null;
+    second = null;
+    pending = null;
+    writes.clear();
+    reply = null;
+    feedback = null;
+    tx = null;
+    state = null;
+    busy = false;
+    if (old != null)
+      try {
+        old.close();
+      } catch (RuntimeException ignored) {
+      }
+    message = "Disconnected";
+  }
+
+  void error(String msg) {
+    close();
+    message = msg;
+    update.run();
+  }
+
+  void scan() {
+    close();
+    scan =
+        new ScanCallback() {
+          public void onScanResult(int type, ScanResult r) {
+            if (scan != this) return;
+            BluetoothDevice d = r.getDevice();
+            if (found.put(d.getAddress(), d) == null) update.run();
+          }
+
+          public void onScanFailed(int code) {
+            if (scan == this) error("Scan failed. Check Bluetooth and retry.");
+          }
+        };
+    try {
+      message = "Looking for a Rest…";
+      app.scanner.startScan(
+          Arrays.asList(
+              new ScanFilter.Builder().setServiceUuid(new ParcelUuid(Rest2.SERVICE)).build(),
+              new ScanFilter.Builder().setManufacturerData(1076, new byte[0]).build(),
+              new ScanFilter.Builder().setServiceUuid(new ParcelUuid(INFO)).build()),
+          new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),
+          scan);
+      h.postDelayed(
+          () -> {
+            stopScan();
+            message =
+                found.isEmpty()
+                    ? "No Rest found. Close other Bluetooth connections and retry."
+                    : "Select your device.";
+            update.run();
+          },
+          12000);
+      update.run();
+    } catch (RuntimeException e) {
+      error("Could not scan. Check Nearby devices permission.");
+    }
+  }
+
+  void waiting(String msg) {
+    message = msg;
+    busy = true;
+    h.removeCallbacksAndMessages(null);
+    h.postDelayed(timeout, 12000);
+    update.run();
+  }
+
+  void connect(BluetoothDevice d) {
+    close();
+    waiting("Connecting and checking device…");
+    try {
+      gatt = d.connectGatt(app, false, callbacks, BluetoothDevice.TRANSPORT_LE);
+      if (gatt == null) error("Unable to connect.");
+    } catch (RuntimeException e) {
+      error("Bluetooth unavailable.");
+    }
+  }
+
+  void read() {
+    if (gatt == null || feedback == null) return;
+    waiting("Reading device…");
+    try {
+      if (!gatt.readCharacteristic(feedback)) error("Could not read device.");
+    } catch (RuntimeException e) {
+      error("Bluetooth unavailable.");
+    }
+  }
+
+  void write(String control, int value) {
+    if (busy || state == null || gatt == null) return;
+    if (second != null) {
+      try {
+        writes.addAll(Rest2.packets(Rest2.change(state, control, value)));
+        pending = control;
+        pendingValue = value;
+        reply = null;
+        sentLast = false;
+        waiting("Sending to Rest…");
+        nextPart();
+      } catch (Exception e) {
+        error("Could not prepare Rest settings.");
+      }
+      return;
+    }
+    byte[] bytes = state.command(control, value).getBytes(StandardCharsets.US_ASCII);
+    waiting("Sending and checking…");
+    try {
+      tx.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+      tx.setValue(bytes);
+      if (!gatt.writeCharacteristic(tx)) error("Write rejected. Reconnect and retry.");
+    } catch (RuntimeException e) {
+      error("Bluetooth unavailable.");
+    }
+  }
+
+  final BluetoothGattCallback callbacks =
+      new BluetoothGattCallback() {
+        public void onConnectionStateChange(BluetoothGatt g, int status, int next) {
+          h.post(
+              () -> {
+                if (g != gatt) return;
+                if (status != 0 || next != BluetoothProfile.STATE_CONNECTED) {
+                  error("Rest disconnected.");
+                  return;
+                }
+                try {
+                  if (!g.discoverServices()) error("Could not check services.");
+                } catch (RuntimeException e) {
+                  error("Bluetooth unavailable.");
+                }
+              });
+        }
+
+        public void onServicesDiscovered(BluetoothGatt g, int status) {
+          h.post(
+              () -> {
+                if (g != gatt) return;
+                BluetoothGattService riot = g.getService(Rest2.SERVICE);
+                if (status == 0 && riot != null) {
+                  BluetoothGattService dis = g.getService(Rest2.DIS);
+                  BluetoothGattCharacteristic model =
+                      dis == null ? null : dis.getCharacteristic(Rest2.MODEL);
+                  tx = riot.getCharacteristic(Rest2.WRITE);
+                  feedback = riot.getCharacteristic(Rest2.NOTIFY);
+                  if (model == null
+                      || tx == null
+                      || feedback == null
+                      || (tx.getProperties() & BluetoothGattCharacteristic.PROPERTY_WRITE) == 0
+                      || (feedback.getProperties() & BluetoothGattCharacteristic.PROPERTY_NOTIFY)
+                          == 0) {
+                    error("Rest 2 controls unavailable on this firmware.");
+                    return;
+                  }
+                  try {
+                    if (!g.readCharacteristic(model)) error("Could not verify model.");
+                  } catch (RuntimeException e) {
+                    error("Bluetooth unavailable.");
+                  }
+                  return;
+                }
+                BluetoothGattService info = g.getService(INFO), control = g.getService(CONTROL);
+                if (status == 0 && info != null && control != null) {
+                  feedback = info.getCharacteristic(FEEDBACK);
+                  tx = control.getCharacteristic(TX);
+                }
+                if (feedback == null
+                    || tx == null
+                    || (tx.getProperties() & BluetoothGattCharacteristic.PROPERTY_WRITE) == 0
+                    || (feedback.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ)
+                        == 0) {
+                  error("No supported Rest control service found.");
+                  return;
+                }
+                read();
+              });
+        }
+
+        public void onCharacteristicRead(
+            BluetoothGatt g, BluetoothGattCharacteristic c, int status) {
+          byte[] v = c.getValue();
+          RestState result = status == 0 ? RestState.read(v) : null;
+          h.post(
+              () -> {
+                if (g != gatt) return;
+                if (c.getUuid().equals(Rest2.MODEL)) {
+                  if (status != 0
+                      || v == null
+                      || !Rest2.matches(new String(v, StandardCharsets.UTF_8))) {
+                    error("This model is not HBREST2.");
+                    return;
+                  }
+                  second = new Rest2();
+                  subscribe(g);
+                  return;
+                }
+                if (feedback != c) return;
+                if (result == null) {
+                  error("Unrecognized Rest status. No controls enabled.");
+                  return;
+                }
+                h.removeCallbacksAndMessages(null);
+                state = result;
+                busy = false;
+                message = "Connected · Last reading from Rest";
+                update.run();
+              });
+        }
+
+        public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor desc, int status) {
+          h.post(
+              () -> {
+                if (g != gatt || second == null || !Rest2.CCC.equals(desc.getUuid())) return;
+                if (status != 0) {
+                  error("Rest did not allow notifications.");
+                  return;
+                }
+                h.removeCallbacks(timeout);
+                state = new RestState();
+                state.level = 48;
+                state.color = 0xffaa55;
+                state.volume = 26;
+                state.track = -1;
+                busy = false;
+                message = "Rest 2nd Gen · Connected";
+                update.run();
+              });
+        }
+
+        public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) {
+          byte[] data = c.getValue();
+          if (data == null) return;
+          byte[] copy = data.clone();
+          h.post(
+              () -> {
+                if (g != gatt || second == null || c != feedback || pending == null || !sentLast)
+                  return;
+                org.json.JSONObject obj = second.receive(copy);
+                if (obj == null || !obj.has("result") || obj.has("wifiStatus")) return;
+                reply = obj.optString("result");
+                if (h.hasCallbacks(noReply)) complete(reply);
+              });
+        }
+
+        public void onCharacteristicWrite(
+            BluetoothGatt g, BluetoothGattCharacteristic c, int status) {
+          h.post(
+              () -> {
+                if (g != gatt || c != tx) return;
+                if (status != 0) {
+                  error("Rest rejected the change.");
+                  return;
+                }
+                if (second != null) {
+                  if (!writes.isEmpty()) nextPart();
+                  else if (reply != null) complete(reply);
+                  else h.postDelayed(noReply, 2000);
+                  return;
+                }
+                h.postDelayed(
+                    () -> {
+                      if (g == gatt) read();
+                    },
+                    300);
+              });
+        }
+      };
+}
