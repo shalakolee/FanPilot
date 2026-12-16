@@ -88,6 +88,7 @@ public final class HatchActivity extends Activity {
   }
 
   public void onStop() {
+    revealMessages = false;
     root.removeCallbacks(tick);
     if (rest.screen == this) {
       rest.screen = null;
@@ -207,14 +208,14 @@ public final class HatchActivity extends Activity {
     int gutter = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 900) / 2));
     root.setPadding(gutter, dp(12), gutter, dp(32));
     label(root, "Rest Remote", 30, INK);
-    hint(root, "v0.19  ·  Hatch Rest  ·  Local Bluetooth");
+    hint(root, "v0.20  ·  Hatch Rest  ·  Local Bluetooth");
     if (draft == null) logControls();
     if (draft != null) editor();
     else restPage();
     small(root, "Back to FanPilot", this::finish);
   }
 
-  boolean showLog;
+  boolean showLog, revealMessages;
 
   void logControls() {
     LinearLayout row = box(root, true);
@@ -230,14 +231,18 @@ public final class HatchActivity extends Activity {
             })
         .setTag("Copy log");
     action(
-        row,
-        showLog ? "Hide log" : "View log",
-        CHIP,
-        () -> {
-          showLog = !showLog;
-          render();
-        });
-    if (!showLog) return;
+            row,
+            showLog ? "Hide log" : "View log",
+            CHIP,
+            () -> {
+              showLog = !showLog;
+              render();
+            })
+        .setTag("View log");
+    if (!showLog) {
+      revealMessages = false;
+      return;
+    }
     LinearLayout card = panel();
     hint(card, "Last 100 events on this phone. Addresses, room names and track links are omitted.");
     connectionSwitch(
@@ -246,6 +251,10 @@ public final class HatchActivity extends Activity {
         rest.log.enabled(),
         () -> {
           rest.log.enable(!rest.log.enabled());
+          if (!rest.log.enabled()) {
+            rest.messages.clear();
+            revealMessages = false;
+          }
           render();
         });
     LinearLayout buttons = box(card, true);
@@ -256,8 +265,34 @@ public final class HatchActivity extends Activity {
         CHIP,
         () -> {
           rest.log.clear();
+          rest.messages.clear();
+          revealMessages = false;
           render();
         });
+    a.section(card, "Other messages");
+    hint(
+        card,
+        "Last 30 in memory, newest first. Original messages may contain private data. Copy log only"
+            + " includes summaries.");
+    action(
+            card,
+            revealMessages ? "Hide messages" : "Show messages",
+            CHIP,
+            () -> {
+              revealMessages = !revealMessages;
+              render();
+            })
+        .setTag("Other messages");
+    if (revealMessages) {
+      if (rest.messages.recent.isEmpty())
+        hint(card, "No other messages captured yet. Try a control, then tap Refresh.");
+      else {
+        TextView raw = label(card, String.join("\n\n", rest.messages.recent), 12, INK);
+        raw.setTypeface(Typeface.MONOSPACE);
+        raw.setTag("Message preview");
+      }
+    }
+    a.section(card, "Shareable log");
     TextView preview = label(card, rest.logReport(), 12, INK);
     preview.setTypeface(Typeface.MONOSPACE);
     preview.setTextIsSelectable(true);

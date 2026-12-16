@@ -133,16 +133,26 @@ final class Rest2 {
           current.put("playing", "remote").put("paused", false).put("step", 0).put("srId", 0);
         break;
       case "light":
-        current.put("color", new JSONObject().put("i", value * 257));
-        break;
       case "color":
-        int level = state.level == 0 ? 48 : state.level;
-        JSONObject channels = color(value, level);
-        channels.remove("until");
-        if (adjust) channels.remove("i");
-        current.put("color", channels);
-        if (!adjust && !state.on)
-          current.put("playing", "remote").put("paused", false).put("step", 0).put("srId", 0);
+        boolean brightness = "light".equals(control);
+        int level = brightness ? value : state.level == 0 ? 48 : state.level;
+        int rgb = brightness ? state.color : value;
+        if (adjust) {
+          // A routine owns its timer and the channel the user didn't touch.
+          JSONObject delta =
+              brightness ? new JSONObject().put("i", level * 257) : color(rgb, level);
+          if (!brightness) {
+            delta.remove("until");
+            delta.remove("i");
+          }
+          current.put("color", delta);
+        } else {
+          // Intensity alone cannot restart an off color or replace a timed light.
+          if (brightness && rgb == 0 && level > 0) rgb = 0xffaa55;
+          current.put("color", color(rgb, level).put("until", "indefinite").put("duration", 0));
+          if (level > 0 && !state.on)
+            current.put("playing", "remote").put("paused", false).put("step", 0).put("srId", 0);
+        }
         break;
       case "sound":
         JSONObject sound =

@@ -39,7 +39,7 @@ final class RestLog {
   String report() {
     StringBuilder out =
         new StringBuilder(
-            "Rest Remote 0.19 · Android API "
+            "Rest Remote 0.20 · Android API "
                 + android.os.Build.VERSION.SDK_INT
                 + " · Time before copy");
     long now = System.currentTimeMillis();

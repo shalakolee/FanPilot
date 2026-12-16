@@ -17,6 +17,16 @@ final class RestLink {
       TX = uuid("02240002");
   final android.content.Context app;
   final RestLog log;
+  final RestMessages messages = new RestMessages();
+
+  String incoming(org.json.JSONObject obj, String source) {
+    if (!log.enabled()) return "";
+    messages.capture(obj, source);
+    String summary = RestLog.summary(obj);
+    if (!RestMessages.other(obj)) return summary;
+    return RestMessages.shape(obj) + (summary.startsWith("other JSON") ? "" : " · " + summary);
+  }
+
   int requestNumber, parts;
   String command = "";
 
@@ -85,7 +95,7 @@ final class RestLink {
   int directReads, unparsedReads;
 
   String presetReport() {
-    return "Rest Remote 0.19 · Preset check\n" + presetCounts();
+    return "Rest Remote 0.20 · Preset check\n" + presetCounts();
   }
 
   String presetCounts() {
@@ -133,7 +143,7 @@ final class RestLink {
         return false;
       }
     unparsedReads--;
-    log.add("Read reply · " + RestLog.summary(obj));
+    log.add("Read reply · " + incoming(obj, "Read"));
     return observe(obj);
   }
 
@@ -210,6 +220,8 @@ final class RestLink {
       } else {
         int level = state.level;
         state.change(pending, pendingValue);
+        if (!adjust && "light".equals(pending) && pendingValue > 0 && state.color == 0)
+          state.color = 0xffaa55;
         if (adjust && "color".equals(pending)) state.level = level;
       }
       if ("liveEdit".equals(pending)) adjust = true;
@@ -706,7 +718,7 @@ final class RestLink {
         data,
         SystemClock.elapsedRealtime(),
         obj -> {
-          log.add("RX text · " + RestLog.summary(obj));
+          log.add("RX text · " + incoming(obj, "Text"));
           observe(obj);
         });
   }
@@ -739,7 +751,7 @@ final class RestLink {
     log.add(
         (pending != null && sentLast && obj.has("result") && !obj.has("wifiStatus") ? command : "")
             + "RX JSON · "
-            + RestLog.summary(obj));
+            + incoming(obj, "JSON"));
     observe(obj);
     if (pending == null || !sentLast || !obj.has("result") || obj.has("wifiStatus")) return;
     reply = obj.optString("result");

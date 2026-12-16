@@ -46,7 +46,9 @@ final class RestState {
         break;
       case "light":
         level = n;
-        if (n > 0) on = true;
+        if (n > 0) {
+          on = true;
+        } else if (track == 0) on = false;
         break;
       case "color":
         color = n;

@@ -526,9 +526,12 @@ public class RestTest {
         }
         JSONObject current = result.getJSONObject("state").getJSONObject("current");
         JSONObject color = current.getJSONObject("color");
-        assertFalse(color.has("until"));
-        if (button.equals("light")) assertEquals(1, color.length());
-        assertFalse(color.has("duration"));
+        assertEquals("indefinite", color.getString("until"));
+        assertEquals(0, color.getInt("duration"));
+        assertEquals(9999, color.getInt("id"));
+        assertEquals(255 * 257, color.getInt("r"));
+        assertEquals((button.equals("light") ? 80 : 48) * 257, color.getInt("i"));
+        if (!wasOn) assertEquals("remote", current.getString("playing"));
         assertFalse(current.has("sound"));
         if (wasOn) assertEquals(1, current.length());
       }
@@ -1285,5 +1288,69 @@ public class RestTest {
     advance(20);
     assertTrue(l.logReport().contains("#3 Android write status=133"));
     assertFalse(l.logReport().contains("Acknowledged"));
+  }
+
+  @Test
+  public void otherMessagesPrivatePreviewAndSafeClipboard() throws Exception {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    RestLink link = a.rest;
+    link.second = new Rest2();
+    for (JSONObject obj :
+        Arrays.asList(
+            new JSONObject().put("result", "OK"),
+            report(new JSONObject()),
+            new JSONObject()
+                .put("wifiStatus", new JSONObject().put("ssid", "PrivateName"))
+                .put("PrivateKey", "PrivateValue"))) {
+      for (byte[] packet : Rest2.packets(obj)) link.receiveJson(packet);
+    }
+    assertEquals(1, link.reports.other);
+    assertEquals(1, link.messages.recent.size());
+    a.root.findViewWithTag("View log").performClick();
+    assertNull(a.root.findViewWithTag("Message preview"));
+    a.root.findViewWithTag("Other messages").performClick();
+    android.widget.TextView preview = a.root.findViewWithTag("Message preview");
+    assertTrue(preview.getText().toString().contains("PrivateName"));
+    assertTrue(link.logReport().contains("Other · wifiStatus=object"));
+    assertFalse(link.logReport().contains("Private"));
+    link.messages.clear();
+    link.log.enable(false);
+    link.incoming(new JSONObject().put("x", true), "Text");
+    assertTrue(link.messages.recent.isEmpty());
+    link.log.enable(true);
+  }
+
+  @Test
+  public void limitedMessageHistory() throws Exception {
+    RestMessages m = new RestMessages();
+    for (int n = 0; n < 31; n++) m.capture(new JSONObject().put("counter", n), "JSON");
+    assertEquals(30, m.recent.size());
+    assertTrue(m.recent.getFirst().startsWith("#31 "));
+    assertTrue(m.recent.getLast().startsWith("#2 "));
+  }
+
+  @Test
+  public void brightnessRestoresColorAndLeavesAudioAlone() throws Exception {
+    RestState s = new RestState();
+    s.track = 7;
+    s.on = true;
+    s.color = 0x225588;
+    for (int n : new int[] {0, 200}) {
+      JSONObject current =
+          Rest2.change(s, "light", n).getJSONObject("state").getJSONObject("current");
+      assertEquals(1, current.length());
+      JSONObject color = current.getJSONObject("color");
+      assertEquals(n == 0 ? 9998 : 9999, color.getInt("id"));
+      assertEquals(0x88 * 257, color.getInt("b"));
+      s.change("light", n);
+      assertTrue(s.on);
+    }
+    JSONObject color =
+        Rest2.change(s, "color", 0x33ff66)
+            .getJSONObject("state")
+            .getJSONObject("current")
+            .getJSONObject("color");
+    assertEquals(200 * 257, color.getInt("i"));
+    assertEquals(0x33 * 257, color.getInt("r"));
   }
 }

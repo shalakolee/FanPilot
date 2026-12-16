@@ -19,7 +19,7 @@ Follow the command number from **Action** to **TX queued** for the outgoing sett
 
 ### Can Rest Remote control an HBREST2 directly over home Wi-Fi?
 
-No account-free local Wi-Fi control path was identified in Hatch Sleep 6.49.1 (Android build 10141). Rest Remote 0.19 uses Bluetooth for commands. The Rest itself may still use Wi-Fi for audio downloads. In addition to Bluetooth scan and connect permissions, the plugin declares a connected-device foreground service and notification permission. It has no internet permission.
+No account-free local Wi-Fi control path was identified in Hatch Sleep 6.49.1 (Android build 10141). Rest Remote 0.20 uses Bluetooth for commands. The Rest itself may still use Wi-Fi for audio downloads. In addition to Bluetooth scan and connect permissions, the plugin declares a connected-device foreground service and notification permission. It has no internet permission.
 
 Rea and DEX inspection found the following paths.
 
@@ -32,7 +32,7 @@ Rea and DEX inspection found the following paths.
 
 This was a static review of the Android app. No physical Rest or home network was available for verification. The review cannot rule out an undocumented interface on a specific firmware version. Adding a Wi-Fi transport requires evidence of a local command protocol and a way to verify the selected device. If a future transport loses its connection after a write, avoid automatically replaying the command over Bluetooth when delivery is uncertain.
 
-### Check for saved routines (Rest Remote 0.19)
+### Check for saved routines (Rest Remote 0.20)
 
 Connect and leave the touch ring alone. The plugin listens for lists in Bluetooth reports and attempts one read if the Rest advertises read support on its JSON channel. **Read preset list** repeats that check when available. No command starts or changes playback during discovery.
 
@@ -48,6 +48,7 @@ Rea confirmed two lists of long integers in the shared state model of Hatch Slee
 
 After connecting, leave the ring alone. If available, tap **Read preset list** once. Scroll down to **Bluetooth feedback → Preset check** and tap **Copy counts** before disconnecting. The report contains counts only. Refresh redraws counts without sending commands. Reconnecting clears the counters.
 
+* **Other objects** counts decoded messages without a `state.reported` object or a `result` field. Open **View log → Other messages → Show messages** to inspect new messages. Tap **Refresh** for the latest snapshot. The preview keeps up to 30 messages in memory while recording, newest first, and truncates each at 8,192 characters. The preview can span reconnects. Turning recording off or clearing the log discards it. The original JSON may include personal data. Use **Copy log** to share summaries. Earlier counts cannot recover message contents.
 * **Result replies** can include simple acknowledgments. These do not identify any favorite.
 * **ID lists** count messages with recognized ID lists. **Listed IDs** counts unique routine IDs in the current lists, including stored definitions.
 * **Routine lists** count recognized lists of stored definitions. **Readable steps** counts supported static mixes in the most recent list. **Edit a phone copy** opens a local draft and never sends a write.
@@ -69,7 +70,9 @@ Rea and DEX inspection of Hatch Sleep 6.49.1 traced GetTouchRingRoutines to Sche
 
 ### Adjust an existing routine
 
-Connect first, then use the touch ring on the Rest to start or change a routine at a comfortable volume. **Adjust current routine** turns on automatically when the device explicitly reports routine playback. You can also enable it by hand when the device is silent. Brightness changes send intensity alone. Volume changes send volume alone. While adjusting, color selection omits brightness and sound selection omits volume. Neither selection includes a new routine ID or step. **My presets**, **Light only** and **All off** are separate playback commands and can interrupt a routine.
+Connect first, then use the touch ring on the Rest to start or change a routine at a comfortable volume. **Adjust current routine** turns on automatically when the device explicitly reports routine playback. You can also enable it by hand when the device is silent. In this mode, brightness changes send intensity alone. Volume changes send volume alone. While adjusting, color selection omits brightness and sound selection omits volume. Neither selection includes a new routine ID or step. **My presets**, **Light only** and **All off** are separate playback commands and can interrupt a routine.
+
+With **Adjust current routine** off, manual brightness and color changes send the selected RGB and intensity together and request an indefinite light, replacing any light countdown. A positive brightness can start the light from off. The request omits sound settings. On a silent device, the initial brightness and color are estimates. Confirm the result on the Rest.
 
 Choosing an ID asks to start at step 1 and may play at the routine's own volume. No routine starts on connection.
 
