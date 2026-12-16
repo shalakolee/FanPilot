@@ -9,7 +9,7 @@ Install FanPilot Lab on Android 12 or later. Its package and settings are separa
 3. On HBREST2, check **On this Rest** for routine IDs after connecting. No touch ring interaction is needed for this check. Start at low volume before choosing a sound. See the [feature checklist and sound test](rest-features.md).
 4. Use **Manage in Android** to remove the plugin. It owns its Bluetooth connection and requests no internet permission or Hatch login.
 
-### Check for saved routines (Rest Remote 0.13)
+### Check for saved routines (Rest Remote 0.14)
 
 Connect and leave the touch ring alone. The plugin listens for lists in Bluetooth reports and attempts one read if the Rest advertises read support on its JSON channel. **Read preset list** repeats that check when available. No command starts or changes playback during discovery.
 
@@ -20,6 +20,17 @@ Use **Pin** beside a reported routine to keep its numeric ID on this phone. **Un
 Direct reads can also update playback details even when no list is present. The plugin reassembles compact JSON text split across UART notifications, discarding partial messages on disconnect or after a three-second gap. Only reported state contributes to routine discovery. A text message cannot acknowledge a pending write.
 
 Rea confirmed two lists of long integers in the shared state model of Hatch Sleep 6.49.1. Its getThingShadow method uses an online API. Rea also traced the BLE JSON command builder to the TXCommand enumeration. Its seven entries cover Wi-Fi, registration and reboot. None requests a preset list. Other firmware paths remain possible. Reading the JSON characteristic and checking `state.reported` for these lists is experimental. A missing list does not mean there are no presets.
+
+### Check which data the Rest sends
+
+After connecting, leave the ring alone. If available, tap **Read preset list** once. Scroll down to **Bluetooth feedback → Preset check** and tap **Copy report** before disconnecting. The report contains counts only. Refresh redraws counts without sending commands. Reconnecting clears the counters.
+
+* **Result replies** can include simple acknowledgments. These do not identify any favorite.
+* **ID lists** count messages with recognized ID lists. **Listed IDs** counts unique routine IDs in the current lists, including stored definitions.
+* **Routine lists** count recognized lists of stored definitions. **Readable steps** counts supported static mixes in the most recent list. **Edit a phone copy** opens a local draft and never sends a write.
+* **Complete live steps** counts complete playback reports, including repeats. These can enable the playback editor even without a list of definitions.
+
+The experimental decoder also recognizes `controls.button_0` and an array named `routines` under `state.reported`. The [community firmware notes](https://github.com/redi2001/hatch-rest-esphome) describe a stored step with `color.series`, 16-bit RGB and intensity and volume up to 32767. The Bluetooth envelope and scale have not been verified on an HBREST2. Review volume before playing a copy. Multiple colors, a separate white channel, muted tracks and unknown sound IDs are unsupported. Copies include the static light and sound settings only. No remote URLs are imported.
 
 ### Read and edit an active step
 

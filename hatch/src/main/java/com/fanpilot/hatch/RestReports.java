@@ -45,6 +45,8 @@ final class RestReports {
     rebuild();
   }
 
+  final RestLibrary library = new RestLibrary();
+  int acknowledgments, reported, other, lists, definitions, complete;
   boolean inventorySeen;
   int count;
 
@@ -68,7 +70,9 @@ final class RestReports {
       pos++;
       if (n == id) return "Ring " + pos + " · Routine " + id;
     }
-    return (saved.contains(id) ? "Saved" : heard.contains(id) ? "Observed" : "Pinned earlier")
+    return (saved.contains(id) || library.routines.containsKey(id)
+            ? "Saved"
+            : heard.contains(id) ? "Observed" : "Pinned earlier")
         + " · Routine "
         + id;
   }
@@ -77,6 +81,7 @@ final class RestReports {
     routines.clear();
     routines.addAll(ring);
     routines.addAll(saved);
+    routines.addAll(library.routines.keySet());
     routines.addAll(heard);
     routines.addAll(pins);
   }
@@ -84,9 +89,22 @@ final class RestReports {
   boolean inventory(JSONObject message) {
     JSONObject envelope = message == null ? null : message.optJSONObject("state");
     JSONObject report = envelope == null ? null : envelope.optJSONObject("reported");
-    if (report == null) return false;
+    if (report == null) {
+      if (message != null && message.has("result")) acknowledgments++;
+      else other++;
+      return false;
+    }
+    reported++;
     boolean changed = replace(report.optJSONArray("button0"), ring);
+    JSONObject controls = report.optJSONObject("controls");
+    if (!report.has("button0") && controls != null)
+      changed = replace(controls.optJSONArray("button_0"), ring);
     changed |= replace(report.optJSONArray("srIds"), saved);
+    if (changed) lists++;
+    if (library.replace(report.optJSONArray("routines"))) {
+      definitions++;
+      changed = true;
+    }
     if (changed) {
       inventorySeen = true;
       rebuild();
@@ -97,6 +115,7 @@ final class RestReports {
   int listed() {
     Set<Long> ids = new HashSet<>(ring);
     ids.addAll(saved);
+    ids.addAll(library.routines.keySet());
     return ids.size();
   }
 
@@ -106,6 +125,7 @@ final class RestReports {
   void inspect(JSONObject current) {
     RestStep incoming = RestStep.read(current, routine);
     if (incoming != null) {
+      complete++;
       if (snapshots.size() >= 32 && !snapshots.containsKey(routine))
         snapshots.remove(snapshots.keySet().iterator().next());
       snapshots.put(routine, incoming);

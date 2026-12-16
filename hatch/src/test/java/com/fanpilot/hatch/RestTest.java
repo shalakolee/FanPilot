@@ -897,4 +897,64 @@ public class RestTest {
     assertFalse(l.editCurrent(session, base, edited));
     assertNull(l.pending);
   }
+
+  private JSONObject catalog() throws Exception {
+    return new JSONObject(
+        "{controls:{button_0:[983012,51]},routines:[{id:983012,steps:[{color:{id:2,i:16384,series:[{r:65535,g:0,b:0,w:0}]},sound:{id:10146,v:3277,url:'private'}},{color:{series:[]},sound:{id:7777}}]}]}");
+  }
+
+  @Test
+  public void deviceCatalogIsSeparateFromPlayback() throws Exception {
+    RestLink link = Robolectric.buildActivity(HatchActivity.class).setup().get().rest;
+    link.second = new Rest2();
+    link.state = new RestState();
+    for (byte[] b : Rest2.packets(deviceList(catalog()))) link.receiveJson(b);
+    RestReports r = link.reports;
+    assertEquals("Ring 1 · Routine 983012", r.label(983012));
+    assertEquals(2, r.listed());
+    assertEquals(2, r.library.steps);
+    assertEquals(1, r.library.readable);
+    RestPreset p = r.library.routines.get(983012L).get(0);
+    assertEquals(0xff0000, p.color);
+    assertEquals(128, p.level);
+    assertEquals(26, p.volume);
+    assertEquals(10146, p.track);
+    assertNull(r.library.routines.get(983012L).get(1));
+    assertNull(r.active);
+    assertFalse(link.state.on);
+    assertTrue(link.writes.isEmpty());
+    String report = link.presetReport();
+    assertTrue(report.contains("Readable steps 1/2"));
+    assertFalse(report.contains("private"));
+    assertFalse(report.contains("983012"));
+    link.close();
+    assertEquals(0, link.reports.library.steps);
+  }
+
+  @Test
+  public void catalogRejectsEchoesAndInvalidReplacements() throws Exception {
+    RestReports r = new RestReports();
+    assertFalse(
+        r.inventory(new JSONObject().put("state", new JSONObject().put("desired", catalog()))));
+    assertEquals(0, r.listed());
+    assertTrue(r.inventory(deviceList(catalog())));
+    assertFalse(r.inventory(deviceList(new JSONObject("{routines:[{id:5,steps:[]}]}"))));
+    assertEquals(1, r.library.readable);
+    assertTrue(r.inventory(deviceList(new JSONObject("{controls:{button_0:[]},routines:[]}"))));
+    assertEquals(0, r.listed());
+    assertEquals(0, r.library.readable);
+  }
+
+  @Test
+  public void resultOnlyIsNotAPreset() throws Exception {
+    RestLink link = Robolectric.buildActivity(HatchActivity.class).setup().get().rest;
+    assertFalse(link.snapshot("{result:'OK'}".getBytes("UTF-8")));
+    assertFalse(link.snapshot(new byte[] {1, 2, 3}));
+    assertEquals(1, link.reports.acknowledgments);
+    assertEquals(2, link.directReads);
+    assertEquals(1, link.unparsedReads);
+    assertEquals(0, link.reports.reported);
+    assertFalse(link.reports.inventorySeen);
+    assertNull(link.reports.active);
+  }
 }

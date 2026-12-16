@@ -1,4 +1,4 @@
-# Rest Remote 0.13 feature checklist
+# Rest Remote 0.14 feature checklist
 
 Hatch Rest 2nd Gen (HBREST2) · FanPilot Lab · Android 12 or later
 

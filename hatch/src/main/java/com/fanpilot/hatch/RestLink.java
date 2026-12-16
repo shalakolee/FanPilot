@@ -47,7 +47,46 @@ final class RestLink {
     update.run();
   }
 
+  int directReads, unparsedReads;
+
+  String presetReport() {
+    return "Rest Remote 0.14 · Preset check\n" + presetCounts();
+  }
+
+  String presetCounts() {
+    return "Direct reads · "
+        + directReads
+        + " · Unparsed "
+        + unparsedReads
+        + "\nJSON replies · "
+        + jsonCount
+        + " · Text packets "
+        + (uartEnabled ? Integer.toString(uartCount) : "Unavailable")
+        + "\nResult replies · "
+        + reports.acknowledgments
+        + " · Other objects "
+        + reports.other
+        + "\nReported state · "
+        + reports.reported
+        + " · Playback "
+        + reports.count
+        + "\nID lists · "
+        + reports.lists
+        + " · Listed IDs "
+        + reports.listed()
+        + "\nRoutine lists · "
+        + reports.definitions
+        + " · Readable steps "
+        + reports.library.readable
+        + "/"
+        + reports.library.steps
+        + "\nComplete live steps · "
+        + reports.complete;
+  }
+
   boolean snapshot(byte[] bytes) {
+    directReads++;
+    unparsedReads++;
     if (bytes == null || bytes.length == 0 || bytes.length > 65536) return false;
     org.json.JSONObject obj = new Rest2().receive(bytes);
     if (obj == null)
@@ -58,6 +97,7 @@ final class RestLink {
       } catch (org.json.JSONException invalid) {
         return false;
       }
+    unparsedReads--;
     return observe(obj);
   }
 
@@ -302,6 +342,7 @@ final class RestLink {
     firmware = hardware = null;
     uart = null;
     textStream = new RestText();
+    directReads = unparsedReads = 0;
     uartCount = jsonCount = 0;
     uartPending = uartEnabled = false;
     reports = new RestReports();

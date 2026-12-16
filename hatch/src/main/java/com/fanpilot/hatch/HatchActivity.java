@@ -145,7 +145,7 @@ public final class HatchActivity extends Activity {
     int gutter = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 900) / 2));
     root.setPadding(gutter, dp(12), gutter, dp(32));
     label(root, "Rest Remote", 30, INK);
-    hint(root, "v0.13  ·  Hatch Rest  ·  Local Bluetooth");
+    hint(root, "v0.14  ·  Hatch Rest  ·  Local Bluetooth");
     if (draft != null) editor();
     else restPage();
     small(root, "Back to FanPilot", this::finish);
@@ -390,7 +390,7 @@ public final class HatchActivity extends Activity {
           card,
           live
               ? "Apply changes to current playback only. The saved touch-ring favorite stays"
-                    + " unchanged."
+                  + " unchanged."
               : "This reading is no longer current. Recheck the Rest to apply changes.");
       if (live) action(card, "Apply to playback", MINT, this::applyReported);
       int free = RestPreset.freeSlot(mixes());
@@ -471,6 +471,22 @@ public final class HatchActivity extends Activity {
     controls(panel(), draft, true);
   }
 
+  void storedSteps(LinearLayout card, List<RestPreset> steps) {
+    if (steps == null) return;
+    for (int i = 0; i < steps.size(); i++) {
+      RestPreset copy = steps.get(i);
+      if (copy == null) {
+        hint(card, "Step " + (i + 1) + " · Unsupported mix");
+        continue;
+      }
+      hint(card, "Step " + (i + 1) + " · " + copy.summary());
+      int free = RestPreset.freeSlot(mixes());
+      if (free >= 0)
+        action(card, "Edit a phone copy", CHIP, () -> editMix(free, copy)).setEnabled(!rest.busy);
+      else hint(card, "No free phone preset slots.");
+    }
+  }
+
   void restPage() {
     LinearLayout other = a.columns(), card = a.panel();
     RestState s = rest.state;
@@ -519,7 +535,7 @@ public final class HatchActivity extends Activity {
       if (rest.reports.inventorySeen || !rest.reports.routines.isEmpty()) {
         hint(
             card,
-            "Settings received for "
+            "Live settings received for "
                 + rest.reports.snapshots.size()
                 + " routines · IDs alone contain no light or sound settings.");
       }
@@ -562,6 +578,7 @@ public final class HatchActivity extends Activity {
                     }
                   })
               .setEnabled(!rest.busy);
+          storedSteps(card, session.library.routines.get(id));
           RestStep step = session.snapshots.get(id);
           if (step != null) {
             hint(card, "Last step " + step.step + " · " + step.mix.summary());
@@ -641,15 +658,21 @@ public final class HatchActivity extends Activity {
       section(tools, "Bluetooth feedback");
       if (rest.firmware != null) hint(tools, "Firmware · " + rest.firmware);
       if (rest.hardware != null) hint(tools, "Hardware · " + rest.hardware);
-      hint(
-          tools,
-          "JSON replies · "
-              + rest.jsonCount
-              + "   /   Text · "
-              + (rest.uartEnabled ? Integer.toString(rest.uartCount) : "Unavailable")
-              + "   /   Playback reports · "
-              + rest.reports.count);
-      small(tools, "Refresh counts", this::render);
+      section(tools, "Preset check");
+      hint(tools, rest.presetCounts());
+      hint(tools, "Counts reset on disconnect. Copy includes counts only.");
+      LinearLayout actions = box(tools, true);
+      action(actions, "Refresh", CHIP, this::render);
+      action(
+          actions,
+          "Copy report",
+          MINT,
+          () -> {
+            getSystemService(android.content.ClipboardManager.class)
+                .setPrimaryClip(
+                    android.content.ClipData.newPlainText("Preset check", rest.presetReport()));
+            Toast.makeText(this, "Report copied", Toast.LENGTH_SHORT).show();
+          });
     }
     disconnectRow(tools);
   }
