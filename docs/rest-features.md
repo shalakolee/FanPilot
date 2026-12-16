@@ -1,4 +1,4 @@
-# Rest Remote 0.18 feature checklist
+# Rest Remote 0.19 feature checklist
 
 Hatch Rest 2nd Gen (HBREST2) · FanPilot Lab · Android 12 or later
 
@@ -8,6 +8,7 @@ The plugin connects over Bluetooth without a Hatch account. This checklist descr
 
 | Area | Controls | What to verify on the Rest |
 | --- | --- | --- |
+| [Bluetooth log](plugins.md#share-a-bluetooth-log) | Copy, view, clear or pause recording of the last 100 events | Compare control requests, write status, replies and reconnects with what you see and hear. |
 | Light | RGB wheel, brightness, soft light and All off | Check that the selected color stays on beyond ten seconds. Brightness is independent of hue and saturation. |
 | Sound | 19 track choices, volume, Silence, track links and device-only playback | Check which tracks start, whether volume changes and whether Silence leaves the light on. |
 | Personal presets | Save, edit, play or remove up to 12 mixes on this phone | A mix sends both channels together. Saving alone never starts playback. |

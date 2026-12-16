@@ -1187,4 +1187,103 @@ public class RestTest {
     assertNull(l.gatt);
     l.forget(address);
   }
+
+  @Test
+  public void logHidesPrivateFields() throws Exception {
+    JSONObject request = new RestPreset("Private", 0xffaa55, 48, 7, 26).request(true);
+    String tx = RestLog.summary(request);
+    assertTrue(tx, tx.contains("sound.id=10139"));
+    assertTrue(tx, tx.contains("sound.v=6682"));
+    assertTrue(tx, tx.contains("color.i=12336"));
+    assertFalse(tx.contains("http"));
+    assertFalse(tx.contains("Private"));
+    JSONObject current =
+        new JSONObject()
+            .put("srId", 7777777)
+            .put("playing", "routine")
+            .put("sound", new JSONObject().put("url", "private").put("v", "private"));
+    String rx =
+        RestLog.summary(
+            deviceList(new JSONObject().put("current", current))
+                .put("result", "private")
+                .put("wifiStatus", "private"));
+    assertTrue(rx.contains("playing=routine"));
+    assertFalse(rx.contains("private"));
+    assertFalse(rx.contains("7777777"));
+  }
+
+  @Test
+  public void clipboardHasRecentEventsAcrossSessions() {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    RestLog log = a.rest.log;
+    log.clear();
+    for (int i = 0; i < 105; i++) log.add("event-" + i + "!");
+    log.enable(false);
+    log.add("ignored");
+    String history = new RestLog(a).report();
+    assertEquals(101, history.split("\n").length);
+    assertFalse(history.contains("event-4!"));
+    assertFalse(history.contains("ignored"));
+    assertTrue(history.contains("event-5!"));
+    a.root.findViewWithTag("Copy log").performClick();
+    String copied =
+        a.getSystemService(android.content.ClipboardManager.class)
+            .getPrimaryClip()
+            .getItemAt(0)
+            .getText()
+            .toString();
+    assertTrue(copied.contains("event-104!"));
+    log.clear();
+    assertFalse(new RestLog(a).report().contains("event-"));
+    log.enable(true);
+  }
+
+  @Test
+  public void commandAndReplyHistory() throws Exception {
+    RestLink l = Robolectric.buildActivity(HatchActivity.class).setup().get().rest;
+    l.connect(device());
+    l.h.removeCallbacks(l.timeout);
+    l.second = new Rest2();
+    l.state = new RestState();
+    l.state.volume = 26;
+    l.busy = true;
+    l.tx = new android.bluetooth.BluetoothGattCharacteristic(Rest2.WRITE, 8, 0);
+    l.pending = "sound";
+    l.pendingValue = 7;
+    l.command = "#1 ";
+    l.sentLast = true;
+    l.parts = 1;
+    l.callbacks.onCharacteristicWrite(l.gatt, l.tx, 0);
+    advance(20);
+    for (byte[] p : Rest2.packets(new JSONObject().put("result", "OK"))) l.receiveJson(p);
+    l.pending = "volume";
+    l.command = "#2 ";
+    l.reply = null;
+    l.busy = true;
+    l.callbacks.onCharacteristicWrite(l.gatt, l.tx, 0);
+    advance(2200);
+    String history = l.logReport();
+    assertTrue(history, history.contains("#1 Android write status=0"));
+    assertTrue(history, history.contains("#1 RX JSON · result=OK"));
+    assertTrue(history, history.contains("#1 Acknowledged"));
+    assertTrue(history, history.contains("#2 No reply in 2s"));
+    l.write("sound", 7);
+    assertTrue(l.logReport(), l.logReport().contains("TX queued"));
+    assertTrue(l.logReport().contains("sound.id=10139"));
+    l.close();
+  }
+
+  @Test
+  public void writeFailureIsNotAcknowledged() {
+    RestLink l = Robolectric.buildActivity(HatchActivity.class).setup().get().rest;
+    l.connect(device());
+    l.tx = new android.bluetooth.BluetoothGattCharacteristic(Rest2.WRITE, 8, 0);
+    l.command = "#3 ";
+    l.pending = "volume";
+    l.busy = true;
+    l.callbacks.onCharacteristicWrite(l.gatt, l.tx, 133);
+    advance(20);
+    assertTrue(l.logReport().contains("#3 Android write status=133"));
+    assertFalse(l.logReport().contains("Acknowledged"));
+  }
 }

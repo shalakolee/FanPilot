@@ -9,9 +9,17 @@ Install FanPilot Lab on Android 12 or later. Its package and settings are separa
 3. On HBREST2, check **On this Rest** for routine IDs after connecting. No touch ring interaction is needed for this check. Start at low volume before choosing a sound. See the [feature checklist and sound test](rest-features.md).
 4. Use **Manage in Android** to remove the plugin. It owns its Bluetooth connection and requests no internet permission or Hatch login.
 
+### Share a Bluetooth log
+
+Open Rest Remote and tap **View log** at the top. Recording starts automatically. For a short trace, tap **Clear log**, try the control once, wait at least three seconds, then tap **Copy log** and paste it into your support conversation. If the light goes out later, wait until that happens before copying. For a reconnect issue, leave recording on while away and copy after returning. The buttons are available while disconnected.
+
+The log keeps the latest 100 events on this phone across sessions. Use **Record diagnostics** to stop recording and **Clear log** to erase the saved events. Copying also includes the current connection state and session counters. Nothing is uploaded automatically. Review the log before sharing. It includes relative timing, sound choices, color, volume and playback settings. It omits Bluetooth addresses, room and preset names, routine identifiers, URLs and raw packet data.
+
+Follow the command number from **Action** to **TX queued** for the outgoing settings and packet count. Android write status 0 means the Bluetooth write completed. **RX JSON** and **RX text** summarize recognized reply fields. A result received while waiting is associated with the pending request by timing. An acknowledgment alone cannot verify the audible or visible effect. Unsolicited state reports can arrive separately. **No reply in 2s** means the acknowledgment window expired. The plugin can only record physical ring changes the Rest reports.
+
 ### Can Rest Remote control an HBREST2 directly over home Wi-Fi?
 
-No account-free local Wi-Fi control path was identified in Hatch Sleep 6.49.1 (Android build 10141). Rest Remote 0.18 uses Bluetooth for commands. The Rest itself may still use Wi-Fi for audio downloads. In addition to Bluetooth scan and connect permissions, the plugin declares a connected-device foreground service and notification permission. It has no internet permission.
+No account-free local Wi-Fi control path was identified in Hatch Sleep 6.49.1 (Android build 10141). Rest Remote 0.19 uses Bluetooth for commands. The Rest itself may still use Wi-Fi for audio downloads. In addition to Bluetooth scan and connect permissions, the plugin declares a connected-device foreground service and notification permission. It has no internet permission.
 
 Rea and DEX inspection found the following paths.
 
@@ -24,7 +32,7 @@ Rea and DEX inspection found the following paths.
 
 This was a static review of the Android app. No physical Rest or home network was available for verification. The review cannot rule out an undocumented interface on a specific firmware version. Adding a Wi-Fi transport requires evidence of a local command protocol and a way to verify the selected device. If a future transport loses its connection after a write, avoid automatically replaying the command over Bluetooth when delivery is uncertain.
 
-### Check for saved routines (Rest Remote 0.18)
+### Check for saved routines (Rest Remote 0.19)
 
 Connect and leave the touch ring alone. The plugin listens for lists in Bluetooth reports and attempts one read if the Rest advertises read support on its JSON channel. **Read preset list** repeats that check when available. No command starts or changes playback during discovery.
 
@@ -38,7 +46,7 @@ Rea confirmed two lists of long integers in the shared state model of Hatch Slee
 
 ### Check which data the Rest sends
 
-After connecting, leave the ring alone. If available, tap **Read preset list** once. Scroll down to **Bluetooth feedback → Preset check** and tap **Copy report** before disconnecting. The report contains counts only. Refresh redraws counts without sending commands. Reconnecting clears the counters.
+After connecting, leave the ring alone. If available, tap **Read preset list** once. Scroll down to **Bluetooth feedback → Preset check** and tap **Copy counts** before disconnecting. The report contains counts only. Refresh redraws counts without sending commands. Reconnecting clears the counters.
 
 * **Result replies** can include simple acknowledgments. These do not identify any favorite.
 * **ID lists** count messages with recognized ID lists. **Listed IDs** counts unique routine IDs in the current lists, including stored definitions.

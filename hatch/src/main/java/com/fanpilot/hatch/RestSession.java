@@ -20,6 +20,7 @@ public final class RestSession extends Service {
         || link.state == null
         || link.busy) return;
     current = link;
+    link.log.add("Return mode enabled");
     try {
       // Only started by the visible activity, promoted immediately in onStartCommand.
       if (link.app.startService(new Intent(link.app, RestSession.class)) == null) failed(link);
@@ -31,6 +32,7 @@ public final class RestSession extends Service {
 
   static void disable(RestLink link) {
     if (current != link) return;
+    link.log.add("Return mode off");
     current = null;
     if (owner != null) {
       owner.stopForeground(STOP_FOREGROUND_REMOVE);
@@ -89,6 +91,7 @@ public final class RestSession extends Service {
                       .build())
               .build();
       startForeground(101, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+      link.log.add("Foreground service active");
     } catch (RuntimeException e) {
       failed(link);
     }

@@ -16,6 +16,26 @@ final class RestLink {
       FEEDBACK = uuid("02260002"),
       TX = uuid("02240002");
   final android.content.Context app;
+  final RestLog log;
+  int requestNumber, parts;
+  String command = "";
+
+  String logReport() {
+    return log.report()
+        + "\nNow · "
+        + (awaitingRange
+            ? "waiting for range"
+            : retrying
+                ? "retry scheduled"
+                : state != null ? "connected" : gatt != null ? "connecting" : "disconnected")
+        + " · Return mode "
+        + (staying() ? "on" : "off")
+        + " · "
+        + (visible ? "foreground" : "background")
+        + "\n"
+        + presetCounts();
+  }
+
   HatchActivity screen;
   BluetoothLeScanner scanner;
 
@@ -41,6 +61,7 @@ final class RestLink {
   // Read only when the JSON characteristic advertises GATT read access.
   // Keep this snapshot separate from the notification stream and command acknowledgments.
   void readInventory() {
+    log.add("Check for preset list");
     if (second == null || gatt == null || feedback == null || busy) return;
     if ((feedback.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) == 0
         || skipInventory) {
@@ -64,7 +85,7 @@ final class RestLink {
   int directReads, unparsedReads;
 
   String presetReport() {
-    return "Rest Remote 0.18 · Preset check\n" + presetCounts();
+    return "Rest Remote 0.19 · Preset check\n" + presetCounts();
   }
 
   String presetCounts() {
@@ -112,6 +133,7 @@ final class RestLink {
         return false;
       }
     unparsedReads--;
+    log.add("Read reply · " + RestLog.summary(obj));
     return observe(obj);
   }
 
@@ -166,12 +188,18 @@ final class RestLink {
   void markOff(long now) {
     if (trial == null || !trial.ended.isEmpty()) return;
     trial.markedOff = true;
+    log.add("User marked light off at " + trial.seconds(now) + "s");
     trial.ended = "Off at " + trial.seconds(now) + "s";
     if (state != null && second != null) state.lightWentOut();
   }
 
   void complete(String result) {
     if (pending == null) return;
+    log.add(
+        command
+            + (result == null
+                ? "No reply in 2s"
+                : "OK".equalsIgnoreCase(result) ? "Acknowledged" : "Declined"));
     h.removeCallbacks(noReply);
     h.removeCallbacks(timeout);
     if ("OK".equalsIgnoreCase(result)) {
@@ -222,16 +250,19 @@ final class RestLink {
           }
         }
       };
-  final Runnable release =
-      () -> {
-        if (!visible && !staying() && target != null) {
-          resetLink();
-          retrying = true;
-          message = "Paused while away";
-        }
-      };
+  final Runnable release = this::releaseWhenAway;
+
+  private void releaseWhenAway() {
+    if (!visible && !staying() && target != null) {
+      this.log.add("Background hold expired");
+      resetLink();
+      retrying = true;
+      message = "Paused while away";
+    }
+  }
 
   void resume() {
+    log.add("Plugin visible");
     visible = true;
     lifecycle.removeCallbacks(release);
     if (!staying() && retrying && target != null && gatt == null) {
@@ -241,6 +272,7 @@ final class RestLink {
   }
 
   void pause() {
+    log.add(staying() ? "Background · return mode on" : "Background · normal hold");
     visible = false;
     if (staying()) return;
     lifecycle.removeCallbacks(retry);
@@ -323,6 +355,7 @@ final class RestLink {
   }
 
   void ready() {
+    log.add(second == null ? "Original Rest ready" : "Rest 2 ready · notifications enabled");
     if (target != null && gatt != null && (second != null || state != null)) {
       String address = target.getAddress();
       Set<String> ids = new HashSet<>(savedDevices());
@@ -333,6 +366,10 @@ final class RestLink {
   }
 
   void lost(String reason) {
+    log.add(
+        "Link lost · "
+            + (reason.equals("Bluetooth timed out") ? "timeout" : "connection failed")
+            + (pending == null ? "" : " · pending command discarded"));
     if (readPending) skipInventory = true;
     if (uartPending) skipUart = true;
     if (reading != null) skipVersions = true;
@@ -341,6 +378,7 @@ final class RestLink {
     if (staying() && target != null) {
       retrying = true;
       message = "Waiting for Rest to come back in range…";
+      log.add("Retry in " + (retries == 0 ? "1.5" : "60") + "s");
       lifecycle.postDelayed(retry, retries == 0 ? 1500 : 60000);
       retries = 1;
     } else if (target == null || retries >= 3) {
@@ -402,9 +440,12 @@ final class RestLink {
 
   RestLink(HatchActivity app) {
     this.app = app.getApplicationContext();
+    log = new RestLog(this.app);
+    log.add("New plugin session");
   }
 
   void stopScan() {
+    if (scan != null) log.add("Scan ended · matches=" + found.size());
     if (scan != null)
       try {
         scanner.stopScan(scan);
@@ -414,6 +455,7 @@ final class RestLink {
   }
 
   void close() {
+    if (gatt != null || target != null) log.add("Closing session");
     RestSession.disable(this);
     lifecycle.removeCallbacksAndMessages(null);
     target = null;
@@ -426,6 +468,8 @@ final class RestLink {
   }
 
   void resetLink() {
+    command = "";
+    parts = 0;
     lifecycle.removeCallbacks(stable);
     lifecycle.removeCallbacks(retry);
     retrying = false;
@@ -467,12 +511,14 @@ final class RestLink {
   }
 
   void error(String msg) {
+    log.add("Error · " + msg);
     close();
     message = msg;
     refresh();
   }
 
   void scan() {
+    log.add("Scan started");
     close();
     scan =
         new ScanCallback() {
@@ -529,6 +575,7 @@ final class RestLink {
   }
 
   void waitForRange() {
+    log.add("Android autoConnect requested");
     if (!staying() || target == null || gatt != null) return;
     retrying = false;
     awaitingRange = true;
@@ -547,6 +594,7 @@ final class RestLink {
   }
 
   void open() {
+    log.add("Direct connection · retry=" + retries);
     retrying = false;
     try {
       gatt = target.connectGatt(app, false, callbacks, BluetoothDevice.TRANSPORT_LE);
@@ -601,22 +649,30 @@ final class RestLink {
   }
 
   private void send(String control, int value, RestPreset preset, long routineId) {
-    if (busy || state == null || gatt == null) return;
+    String tag = "#" + (++requestNumber) + " ";
+    log.add(tag + "Action · " + RestLog.action(control, value));
+    if (busy || state == null || gatt == null) {
+      log.add(tag + (busy ? "Blocked · busy" : "Blocked · disconnected"));
+      return;
+    }
+    command = tag;
     boolean lightOnly = second != null && "power".equals(control) && value == 1;
     trial =
         lightOnly || "timed".equals(control) ? new LightTrial(SystemClock.elapsedRealtime()) : null;
     if (trial != null) trial.lightOnly = lightOnly;
     if (second != null) {
       try {
-        writes.addAll(
-            Rest2.packets(
-                "liveEdit".equals(control)
-                    ? reports.active.changes(preset, audioLinks())
-                    : routineId > 0
-                        ? reports.play(routineId)
-                        : preset == null
-                            ? Rest2.change(state, control, value, adjust, audioLinks())
-                            : preset.request(audioLinks())));
+        org.json.JSONObject request =
+            "liveEdit".equals(control)
+                ? reports.active.changes(preset, audioLinks())
+                : routineId > 0
+                    ? reports.play(routineId)
+                    : preset == null
+                        ? Rest2.change(state, control, value, adjust, audioLinks())
+                        : preset.request(audioLinks());
+        writes.addAll(Rest2.packets(request));
+        parts = writes.size();
+        log.add(command + "TX queued · " + parts + " packets · " + RestLog.summary(request));
         reports.active = null;
         pendingPreset = preset;
         pending = control;
@@ -631,6 +687,7 @@ final class RestLink {
       return;
     }
     byte[] bytes = state.command(control, value).getBytes(StandardCharsets.US_ASCII);
+    log.add(command + "TX original · " + new String(bytes, StandardCharsets.US_ASCII));
     waiting("Sending and checking…");
     try {
       tx.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
@@ -645,7 +702,13 @@ final class RestLink {
   void receiveText(byte[] data) {
     if (data.length == 0 || data.length > 4096) return;
     uartCount++;
-    textStream.feed(data, SystemClock.elapsedRealtime(), this::observe);
+    textStream.feed(
+        data,
+        SystemClock.elapsedRealtime(),
+        obj -> {
+          log.add("RX text · " + RestLog.summary(obj));
+          observe(obj);
+        });
   }
 
   boolean observe(org.json.JSONObject obj) {
@@ -673,6 +736,10 @@ final class RestLink {
     org.json.JSONObject obj = second.receive(packet);
     if (obj == null) return;
     jsonCount++;
+    log.add(
+        (pending != null && sentLast && obj.has("result") && !obj.has("wifiStatus") ? command : "")
+            + "RX JSON · "
+            + RestLog.summary(obj));
     observe(obj);
     if (pending == null || !sentLast || !obj.has("result") || obj.has("wifiStatus")) return;
     reply = obj.optString("result");
@@ -685,6 +752,7 @@ final class RestLink {
           h.post(
               () -> {
                 if (g != gatt) return;
+                log.add("Connection status=" + status + " state=" + next);
                 if (status != 0 || next != BluetoothProfile.STATE_CONNECTED) {
                   lost("Bluetooth disconnected · status " + status);
                   return;
@@ -705,6 +773,7 @@ final class RestLink {
           h.post(
               () -> {
                 if (g != gatt) return;
+                log.add("Service discovery status=" + status);
                 if (status != 0) {
                   lost("Service discovery failed · status " + status);
                   return;
@@ -763,6 +832,7 @@ final class RestLink {
               () -> {
                 if (g != gatt) return;
                 if (second != null && c == feedback) {
+                  log.add("Preset read status=" + status);
                   if (!readPending) return;
                   readPending = false;
                   h.removeCallbacks(timeout);
@@ -797,6 +867,7 @@ final class RestLink {
                     return;
                   }
                   second = new Rest2();
+                  log.add("Model verified · Rest 2");
                   if (target != null)
                     reports.loadPins(
                         app.getSharedPreferences("routinePins", 0), target.getAddress());
@@ -810,6 +881,16 @@ final class RestLink {
                 }
                 h.removeCallbacks(timeout);
                 state = result;
+                log.add(
+                    command
+                        + "RX original · level="
+                        + result.level
+                        + " volume="
+                        + result.volume
+                        + " track="
+                        + result.track
+                        + " power="
+                        + result.on);
                 ready();
                 if (trial != null) {
                   trial.replies++;
@@ -878,8 +959,16 @@ final class RestLink {
           h.post(
               () -> {
                 if (g != gatt || c != tx) return;
+                if (status != 0 || writes.isEmpty())
+                  log.add(
+                      command
+                          + "Android write status="
+                          + status
+                          + (second != null
+                              ? " packet=" + (parts - writes.size()) + "/" + parts
+                              : ""));
                 if (status != 0) {
-                  error("Rest rejected the change.");
+                  error("Bluetooth write failed.");
                   return;
                 }
                 if (second != null) {

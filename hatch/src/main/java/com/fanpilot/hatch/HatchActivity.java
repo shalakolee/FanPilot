@@ -123,6 +123,7 @@ public final class HatchActivity extends Activity {
   }
 
   void reconnect(String address) {
+    rest.log.add("Reconnect saved Rest");
     if (!rest.savedDevices().contains(address)
         || rest.gatt != null
         || rest.retrying
@@ -206,10 +207,60 @@ public final class HatchActivity extends Activity {
     int gutter = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 900) / 2));
     root.setPadding(gutter, dp(12), gutter, dp(32));
     label(root, "Rest Remote", 30, INK);
-    hint(root, "v0.18  ·  Hatch Rest  ·  Local Bluetooth");
+    hint(root, "v0.19  ·  Hatch Rest  ·  Local Bluetooth");
+    if (draft == null) logControls();
     if (draft != null) editor();
     else restPage();
     small(root, "Back to FanPilot", this::finish);
+  }
+
+  boolean showLog;
+
+  void logControls() {
+    LinearLayout row = box(root, true);
+    action(
+            row,
+            "Copy log",
+            MINT,
+            () -> {
+              getSystemService(android.content.ClipboardManager.class)
+                  .setPrimaryClip(
+                      android.content.ClipData.newPlainText("Rest Remote log", rest.logReport()));
+              Toast.makeText(this, "Log copied", Toast.LENGTH_SHORT).show();
+            })
+        .setTag("Copy log");
+    action(
+        row,
+        showLog ? "Hide log" : "View log",
+        CHIP,
+        () -> {
+          showLog = !showLog;
+          render();
+        });
+    if (!showLog) return;
+    LinearLayout card = panel();
+    hint(card, "Last 100 events on this phone. Addresses, room names and track links are omitted.");
+    connectionSwitch(
+        card,
+        "Record diagnostics",
+        rest.log.enabled(),
+        () -> {
+          rest.log.enable(!rest.log.enabled());
+          render();
+        });
+    LinearLayout buttons = box(card, true);
+    action(buttons, "Refresh", CHIP, this::render);
+    action(
+        buttons,
+        "Clear log",
+        CHIP,
+        () -> {
+          rest.log.clear();
+          render();
+        });
+    TextView preview = label(card, rest.logReport(), 12, INK);
+    preview.setTypeface(Typeface.MONOSPACE);
+    preview.setTextIsSelectable(true);
   }
 
   void section(LinearLayout card, String text) {
@@ -684,6 +735,7 @@ public final class HatchActivity extends Activity {
               rest.adjust ? MINT : CHIP,
               () -> {
                 rest.adjust = !rest.adjust;
+                rest.log.add("Routine adjustment=" + rest.adjust);
                 render();
               });
       source.setEnabled(!rest.busy);
@@ -820,8 +872,22 @@ public final class HatchActivity extends Activity {
     a.panelParent = other;
     if (gen2) {
       LinearLayout power = box(card, true);
-      action(power, rest.adjust ? "Warm color" : "Soft light", GOLD, () -> set("color", 0xffaa55));
-      action(power, "All off", CHIP, () -> set("power", 0));
+      action(
+          power,
+          rest.adjust ? "Warm color" : "Soft light",
+          GOLD,
+          () -> {
+            rest.log.add(rest.adjust ? "Warm color" : "Soft light");
+            set("color", 0xffaa55);
+          });
+      action(
+          power,
+          "All off",
+          CHIP,
+          () -> {
+            rest.log.add("All off");
+            set("power", 0);
+          });
       if (rest.busy) disable(power);
     } else
       a.action(
@@ -846,7 +912,7 @@ public final class HatchActivity extends Activity {
       action(actions, "Refresh", CHIP, this::render);
       action(
           actions,
-          "Copy report",
+          "Copy counts",
           MINT,
           () -> {
             getSystemService(android.content.ClipboardManager.class)
@@ -880,7 +946,15 @@ public final class HatchActivity extends Activity {
   void checks(LinearLayout card, RestState s) {
     if (rest.trial == null || !rest.trial.ended.isEmpty()) {
       if (rest.second != null && s != null) {
-        TextView solo = action(card, "Light only", GOLD, () -> set("power", 1));
+        TextView solo =
+            action(
+                card,
+                "Light only",
+                GOLD,
+                () -> {
+                  rest.log.add("Light only");
+                  set("power", 1);
+                });
         solo.setEnabled(!rest.busy);
         hint(card, "Stops sound and requests warm light at 19% with no timer.");
       }
@@ -960,6 +1034,7 @@ public final class HatchActivity extends Activity {
           enabled ? "Track links" : "Device only",
           enabled == links ? MINT : CHIP,
           () -> {
+            rest.log.add(enabled ? "Track links enabled" : "Device-only sound");
             mixes().edit().putBoolean("audioLinks", enabled).apply();
             render();
           });
@@ -1010,17 +1085,22 @@ public final class HatchActivity extends Activity {
 
   void set(String c, int n) {
     if (draft != null) {
+      rest.log.add("Draft only · " + RestLog.action(c, n));
       draft.change(c, n);
       render();
       return;
     }
-    if (rest.busy) return;
+    if (rest.busy) {
+      rest.log.add("Busy · skipped " + RestLog.action(c, n));
+      return;
+    }
     if (c.equals("sound")
         && n != 0
         && rest.second != null
         && rest.state != null
         && rest.state.volume > 128) {
       BluetoothGatt link = rest.gatt;
+      rest.log.add("Confirm high volume · " + RestLog.action(c, n));
       new android.app.AlertDialog.Builder(this)
           .setTitle("Play at high volume?")
           .setMessage("Lower the volume first if the Rest is near a bed.")
@@ -1029,17 +1109,28 @@ public final class HatchActivity extends Activity {
               (d, w) -> {
                 if (link == rest.gatt) rest.write(c, n);
               })
-          .setNegativeButton("Cancel", null)
+          .setNegativeButton("Cancel", (d, w) -> rest.log.add("Playback cancelled"))
+          .setOnCancelListener(d -> rest.log.add("Playback cancelled"))
           .show();
       return;
     }
     if (c.equals("volume") && n > 128) {
+      rest.log.add("Confirm high volume · " + RestLog.action(c, n));
       new android.app.AlertDialog.Builder(this)
           .setTitle("Set volume to " + Math.round(n / 2.55f) + "%?")
           .setMessage("High volume can be loud near a bed.")
           .setPositiveButton("Set volume", (d, w) -> rest.write(c, n))
-          .setNegativeButton("Cancel", (d, w) -> render())
-          .setOnCancelListener(d -> render())
+          .setNegativeButton(
+              "Cancel",
+              (d, w) -> {
+                rest.log.add("Volume cancelled");
+                render();
+              })
+          .setOnCancelListener(
+              d -> {
+                rest.log.add("Volume cancelled");
+                render();
+              })
           .show();
       return;
     }
