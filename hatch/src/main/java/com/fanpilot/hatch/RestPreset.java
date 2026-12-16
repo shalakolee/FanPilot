@@ -4,10 +4,33 @@ import android.content.SharedPreferences;
 import org.json.*;
 
 final class RestPreset {
+  static final int SLOTS = 12;
+
+  static int freeSlot(SharedPreferences prefs) {
+    for (int i = 0; i < SLOTS; i++) if (load(prefs, i) == null) return i;
+    return -1;
+  }
+
+  final int lightMinutes, soundMinutes;
   final String name;
   final int color, level, track, volume;
 
   RestPreset(String name, int color, int level, int track, int volume) {
+    this(name, color, level, track, volume, 0, 0);
+  }
+
+  RestPreset(
+      String name,
+      int color,
+      int level,
+      int track,
+      int volume,
+      int lightMinutes,
+      int soundMinutes) {
+    if (lightMinutes < 0 || lightMinutes > 120 || soundMinutes < 0 || soundMinutes > 120)
+      throw new IllegalArgumentException();
+    this.lightMinutes = lightMinutes;
+    this.soundMinutes = soundMinutes;
     this.name = name.trim();
     if (this.name.length() < 1
         || this.name.length() > 32
@@ -39,10 +62,14 @@ final class RestPreset {
   }
 
   String summary() {
-    return (level == 0 ? "Light off" : Math.round(level / 2.55f) + "% light")
+    return (level == 0 ? "Light off" : Math.round(level / 2.55f) + "% light" + length(lightMinutes))
         + " · "
         + Rest2.soundName(track)
-        + (track == 0 ? "" : " " + Math.round(volume / 2.55f) + "%");
+        + (track == 0 ? "" : " " + Math.round(volume / 2.55f) + "%" + length(soundMinutes));
+  }
+
+  private static String length(int minutes) {
+    return minutes == 0 ? "" : " (" + minutes + "m)";
   }
 
   static RestPreset load(SharedPreferences prefs, int slot) {
@@ -59,7 +86,9 @@ final class RestPreset {
           x.getInt("rgb"),
           x.getInt("level"),
           x.getInt("track"),
-          x.getInt("volume"));
+          x.getInt("volume"),
+          x.optInt("lightMinutes", 0),
+          x.optInt("soundMinutes", 0));
     } catch (JSONException | IllegalArgumentException invalid) {
       return null;
     }
@@ -76,6 +105,8 @@ final class RestPreset {
                 .put("level", preset.level)
                 .put("track", preset.track)
                 .put("volume", preset.volume)
+                .put("lightMinutes", preset.lightMinutes)
+                .put("soundMinutes", preset.soundMinutes)
                 .toString();
       } catch (JSONException impossible) {
         throw new IllegalStateException(impossible);
@@ -93,6 +124,10 @@ final class RestPreset {
             .put("until", "indefinite")
             .put("mute", false);
     if (track != 0) sound.put("v", volume * 257);
+    if (level > 0 && lightMinutes > 0)
+      light.put("until", "duration").put("duration", 60 * lightMinutes);
+    if (track != 0 && soundMinutes > 0)
+      sound.put("until", "duration").put("duration", 60 * soundMinutes);
     JSONObject current =
         new JSONObject()
             .put("srId", 0)

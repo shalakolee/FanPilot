@@ -86,7 +86,8 @@ final class RestReports {
     String playing = current.optString("playing");
     boolean hasMode =
         "routine".equals(playing) || "remote".equals(playing) || "none".equals(playing);
-    if (!hasMode && sound == null && light == null) return false;
+    if (!hasMode && !(current.opt("paused") instanceof Boolean) && sound == null && light == null)
+      return false;
     if (hasMode) {
       mode = playing;
       routine = 0;

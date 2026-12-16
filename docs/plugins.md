@@ -27,7 +27,11 @@ Under **Bluetooth feedback**, tap **Refresh counts** after changing a routine. J
 
 ### Presets for Rest 2nd Gen
 
-Rest Remote 0.7 has three local preset slots. **Warm rain** requests amber light at 19% and rain at 10% volume. **Night light** requests amber at 7% and silence. Edit either or choose **Create preset**. Save stores the name, color, brightness, sound and volume on this phone. Tap a preset to send it to the connected Rest. Applying a mix may interrupt an active routine. The preset name stays on the phone. Local presets do not change the Hatch touch ring or import its favorites.
+Rest Remote 0.10 supports up to 12 local presets and preserves earlier mixes. **Warm rain** requests amber light at 19% and rain at 10% volume. **Night light** requests amber at 7% and silence. Edit either or choose **Create from current settings**. Review the sliders before saving because they may reflect estimates. An unrecognized track starts as Silence in the editor. Save stores the name, color, brightness, sound and volume on this phone. Tap a preset to send it to the connected Rest. Applying a mix may interrupt an active routine. The preset name stays on the phone. Local presets do not change the Hatch touch ring or import its favorites.
+
+**Custom color** opens red, green and blue sliders. In the editor they update your draft. On the main remote, tap **Apply color** to transmit the new color.
+
+The light and sound each have an optional 15, 30, 60 or 120 minute timer. For example, set Light timer to 15m and Sound timer to None for a short night light with continuous rain. Saving sends nothing. Playing sends the durations in seconds for enabled channels. The Rest handles timing if supported. The phone does not schedule a fallback stop or assume a timer has elapsed.
 
 For sound only, set brightness to zero. For light only, select Silence. With both off the plugin sends All off. Tracks must be available on the device. The expanded sound choices use IDs from the community Rest catalog and have not been verified on every firmware.
 
@@ -37,6 +41,9 @@ Rea 7.1.0 with JADX 0.8.0 was used for static inspection of Hatch Sleep 6.49.1 (
 
 | Action | Hatch Sleep shared device implementation | Rest Remote |
 | --- | --- | --- |
+| Stop | Clears light channels and supplies explicit sound and color states with zero durations | All off requests stopped playback with black, silence and cleared timers. |
+| Pause and resume | Uses separate requests and tracks local playback position and pause state | Displays a reported pause flag if received. Sending pause or seek over Bluetooth remains unverified. |
+| Timers | Sound and color models each carry `until` and `duration` | Presets can request independent durations. Support over Bluetooth is experimental. |
 | Start a routine | Selects routine playback with a routine ID and step | Only IDs reported during the connection are offered for playback. |
 | Manual playback | Can supply color and sound together with remote mode, zero routine ID and zero step | Preset playback sends these fields together over the existing experimental Bluetooth transport. |
 | Adjust light or sound | Includes dedicated adjustments as well as playback requests | Separate controls remain available. A preset sends both settings in one request. |

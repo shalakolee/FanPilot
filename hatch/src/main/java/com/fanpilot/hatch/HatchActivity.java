@@ -145,7 +145,7 @@ public final class HatchActivity extends Activity {
     int gutter = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 900) / 2));
     root.setPadding(gutter, dp(12), gutter, dp(32));
     label(root, "Rest Remote", 30, INK);
-    hint(root, "v0.9  ·  Hatch Rest  ·  Local Bluetooth");
+    hint(root, "v0.10  ·  Hatch Rest  ·  Local Bluetooth");
     if (draft != null) editor();
     else restPage();
     small(root, "Back to FanPilot", this::finish);
@@ -238,7 +238,7 @@ public final class HatchActivity extends Activity {
   }
 
   RestState draft;
-  int slot;
+  int slot, lightMinutes, soundMinutes;
   String draftName;
 
   android.content.SharedPreferences mixes() {
@@ -249,35 +249,56 @@ public final class HatchActivity extends Activity {
     section(card, "My presets");
     hint(card, "Saved on this phone · Tap a name to play light and sound together.");
     LinearLayout list = box(card, false);
-    for (int i = 0; i < 3; i++) {
+    int free = RestPreset.freeSlot(mixes());
+    for (int i = 0; i < RestPreset.SLOTS; i++) {
       int index = i;
       RestPreset preset = RestPreset.load(mixes(), i);
+      if (preset == null) continue;
       LinearLayout row = box(list, true);
-      Runnable edit =
-          () -> {
-            slot = index;
-            draftName = preset == null ? "Preset " + (index + 1) : preset.name;
-            if (preset != null) draft = preset.state();
-            else {
-              RestState live = rest.state;
-              draft =
-                  new RestPreset(
-                          draftName, live.color, live.level, Math.max(0, live.track), live.volume)
-                      .state();
-            }
-            render();
-            top();
-          };
-      if (preset == null) action(row, "+ Create preset", CHIP, edit);
-      else {
-        TextView play =
-            action(row, preset.name + "\n" + preset.summary(), MINT, () -> play(preset));
-        play.setTextSize(14);
-        ((LinearLayout.LayoutParams) play.getLayoutParams()).weight = 3;
-        action(row, "Edit", CHIP, edit);
-      }
+      Runnable edit = () -> editMix(index, preset);
+      TextView play = action(row, preset.name + "\n" + preset.summary(), MINT, () -> play(preset));
+      play.setTextSize(14);
+      ((LinearLayout.LayoutParams) play.getLayoutParams()).weight = 3;
+      action(row, "Edit", CHIP, edit);
     }
+    if (free >= 0) small(list, "+ Create from current settings", () -> editMix(free, null));
     if (rest.busy) disable(list);
+  }
+
+  void editMix(int index, RestPreset preset) {
+    slot = index;
+    draftName = preset == null ? "Preset " + (index + 1) : preset.name;
+    lightMinutes = preset == null ? 0 : preset.lightMinutes;
+    soundMinutes = preset == null ? 0 : preset.soundMinutes;
+    if (preset != null) draft = preset.state();
+    else {
+      RestState live = rest.state;
+      draft =
+          new RestPreset(draftName, live.color, live.level, Math.max(0, live.track), live.volume)
+              .state();
+    }
+    render();
+    top();
+  }
+
+  void timer(LinearLayout card, boolean light) {
+    int selected = light ? lightMinutes : soundMinutes;
+    label(card, light ? "Light timer" : "Sound timer", 16, INK);
+    LinearLayout row = box(card, true);
+    for (int m : new int[] {0, 15, 30, 60, 120}) {
+      TextView b =
+          action(
+              row,
+              m == 0 ? "None" : m + "m",
+              selected == m ? MINT : CHIP,
+              () -> {
+                if (light) lightMinutes = m;
+                else soundMinutes = m;
+                render();
+              });
+      b.setTextSize(13);
+      b.setMinWidth(0);
+    }
   }
 
   void top() {
@@ -344,7 +365,17 @@ public final class HatchActivity extends Activity {
             name.setError("Enter a name");
             return;
           }
-          RestPreset.save(mixes(), slot, RestPreset.from(draftName, draft));
+          RestPreset.save(
+              mixes(),
+              slot,
+              new RestPreset(
+                  draftName,
+                  draft.color,
+                  draft.level,
+                  draft.track,
+                  draft.volume,
+                  lightMinutes,
+                  soundMinutes));
           exitEditor();
         });
     if (RestPreset.load(mixes(), slot) != null)
@@ -355,6 +386,11 @@ public final class HatchActivity extends Activity {
             RestPreset.save(mixes(), slot, null);
             exitEditor();
           });
+    timer(card, true);
+    timer(card, false);
+    hint(
+        card,
+        "Timers run on supported devices. A timer is skipped when its light or sound is off.");
     panelParent = other;
     controls(panel(), draft, true);
   }
@@ -431,8 +467,7 @@ public final class HatchActivity extends Activity {
     if (s != null && rest.lastPlayback != null) hint(card, rest.lastPlayback);
     if (s != null && !rest.lastDrop.isEmpty())
       hint(card, "Reconnected · " + rest.lastDrop + ". Check the Rest before repeating a command.");
-    if (s != null && rest.second != null && (rest.trial == null || !rest.trial.ended.isEmpty()))
-      presets(card);
+
     if (rest.trial != null) {
       report = label(card, "", 15, INK);
       tick.run();
@@ -474,7 +509,6 @@ public final class HatchActivity extends Activity {
     if (gen2) hint(card, "Estimates start at defaults. Some sounds may be unavailable offline.");
     LinearLayout left = panelParent;
     a.panelParent = other;
-    LinearLayout controls = a.panel();
     if (gen2) {
       LinearLayout power = box(card, true);
       action(power, rest.adjust ? "Warm color" : "Soft light", GOLD, () -> set("color", 0xffaa55));
@@ -486,6 +520,8 @@ public final class HatchActivity extends Activity {
           s.on ? "Power · On" : "Power · Off",
           s.on ? a.GOLD : a.CHIP,
           () -> set("power", s.on ? 0 : 1));
+    if (gen2 && !activeTrial) presets(wide ? card : panel());
+    LinearLayout controls = a.panel();
     controls(controls, s, gen2);
     panelParent = left;
     LinearLayout tools = panel();
@@ -573,6 +609,7 @@ public final class HatchActivity extends Activity {
           swatch.setTextColor(Color.BLACK);
           swatch.setContentDescription(String.format(Locale.ROOT, "Color #%06X", color));
         }
+        if (gen2) customColor(controls, s);
         if (!gen2)
           a.action(
               controls, "Rainbow", s.color == 0xfefefe ? a.MINT : a.CHIP, () -> set(c, 0xfefefe));
@@ -591,6 +628,50 @@ public final class HatchActivity extends Activity {
       }
     }
     if (draft == null && rest.busy) disable(controls);
+  }
+
+  void customColor(LinearLayout parent, RestState s) {
+    LinearLayout extra = box(parent, false);
+    extra.setVisibility(View.GONE);
+    TextView open =
+        action(
+            parent,
+            String.format(Locale.ROOT, "Custom color · #%06X", s.color),
+            CHIP,
+            () ->
+                extra.setVisibility(extra.getVisibility() == View.GONE ? View.VISIBLE : View.GONE));
+    int[] rgb = {s.color};
+    TextView sample = label(extra, "", 15, INK);
+    sample.setMinHeight(dp(36));
+    sample.setBackground(fill(0xff000000 | rgb[0], 12));
+    for (int shift : new int[] {16, 8, 0}) {
+      String channel = shift == 16 ? "Red" : shift == 8 ? "Green" : "Blue";
+      LinearLayout line = box(extra, true);
+      TextView name = label(line, channel, 14, INK);
+      name.setWidth(dp(58));
+      SeekBar bar = new SeekBar(this);
+      bar.setMax(255);
+      bar.setProgress((rgb[0] >> shift) & 255);
+      bar.setContentDescription(channel);
+      bar.setProgressTintList(ColorStateList.valueOf(MINT));
+      bar.setThumbTintList(ColorStateList.valueOf(MINT));
+      line.addView(bar, new LinearLayout.LayoutParams(0, dp(48), 1));
+      bar.setOnSeekBarChangeListener(
+          new SeekBar.OnSeekBarChangeListener() {
+            public void onStartTrackingTouch(SeekBar b) {}
+
+            public void onStopTrackingTouch(SeekBar b) {}
+
+            public void onProgressChanged(SeekBar b, int n, boolean user) {
+              if (!user) return;
+              rgb[0] = (rgb[0] & ~(255 << shift)) | (n << shift);
+              sample.setBackground(fill(0xff000000 | rgb[0], 12));
+              open.setText(String.format(Locale.ROOT, "Custom color · #%06X", rgb[0]));
+              if (draft != null) draft.color = rgb[0];
+            }
+          });
+    }
+    if (draft == null) action(extra, "Apply color", MINT, () -> set("color", rgb[0]));
   }
 
   void disable(android.view.View view) {

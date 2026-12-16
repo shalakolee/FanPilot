@@ -28,14 +28,18 @@ final class Rest2 {
     JSONObject current = reported == null ? null : reported.optJSONObject("current");
     if (current == null) return null;
     String mode = current.optString("playing");
-    if ("remote".equals(mode)) return "Last device report · Manual playback";
+    Object paused = current.opt("paused");
+    String status =
+        paused instanceof Boolean ? ((Boolean) paused ? " · Paused" : " · Playing") : "";
+    if ("remote".equals(mode)) return "Last device report · Manual playback" + status;
     if ("none".equals(mode)) return "Last device report · Stopped";
-    if (!"routine".equals(mode)) return null;
+    if (!"routine".equals(mode)) return status.isEmpty() ? null : "Last device report" + status;
     long id = current.optLong("srId", -1);
     int step = current.optInt("step", -1);
     return "Last device report · Routine"
         + (id > 0 ? " " + id : "")
-        + (step >= 0 ? " · Step " + step : "");
+        + (step >= 0 ? " · Step " + step : "")
+        + status;
   }
 
   static boolean matches(String name) {
@@ -92,7 +96,16 @@ final class Rest2 {
       case "power":
         if (value != 0 && value != 1) throw new IllegalArgumentException();
         current.put("playing", value == 0 ? "none" : "remote").put("srId", 0).put("step", 0);
-        if (value == 1) {
+        if (value == 0) {
+          current
+              .put("color", color(0, 0).put("until", "indefinite").put("duration", 0))
+              .put(
+                  "sound",
+                  new JSONObject()
+                      .put("id", soundId(0))
+                      .put("until", "indefinite")
+                      .put("duration", 0));
+        } else {
           // Full manual light-only state. No color timer or prior routine step.
           JSONObject warm = color(0xffaa55, 48);
           warm.remove("until");

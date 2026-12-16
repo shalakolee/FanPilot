@@ -473,7 +473,13 @@ final class RestLink {
       String mode = Rest2.playbackReport(obj);
       if (mode != null) {
         lastPlayback = mode;
-        adjust = "routine".equals(reports.mode);
+        String playing =
+            obj.optJSONObject("state")
+                .optJSONObject("reported")
+                .optJSONObject("current")
+                .optString("playing");
+        if ("routine".equals(playing) || "remote".equals(playing) || "none".equals(playing))
+          adjust = "routine".equals(playing);
       }
       if (!busy && app.draft == null) update.run();
     }

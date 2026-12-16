@@ -484,7 +484,13 @@ public class RestTest {
     assertEquals(7, s.track);
     assertEquals(48, s.level);
     assertEquals(0xffaa55, s.color);
-    assertFalse(Rest2.change(s, "power", 0).toString().contains("duration"));
+    assertEquals(
+        0,
+        Rest2.change(s, "power", 0)
+            .getJSONObject("state")
+            .getJSONObject("current")
+            .getJSONObject("color")
+            .getInt("duration"));
   }
 
   @Test
@@ -591,5 +597,78 @@ public class RestTest {
     a.rest.pending = "light";
     a.rest.complete("OK");
     assertEquals(42, a.rest.state.level);
+  }
+
+  @Test
+  public void independentPresetTimers() throws Exception {
+    for (int light : new int[] {0, 15})
+      for (int sound : new int[] {0, 120}) {
+        RestPreset p = new RestPreset("Rain", 0x123456, 80, 7, 30, light, sound);
+        JSONObject cur = p.request().getJSONObject("state").getJSONObject("current");
+        JSONObject c = cur.getJSONObject("color"), s = cur.getJSONObject("sound");
+        assertEquals(light * 60, c.optInt("duration", 0));
+        assertEquals(sound * 60, s.optInt("duration", 0));
+        assertEquals(sound > 0 ? "duration" : "indefinite", s.getString("until"));
+        assertEquals(light > 0, c.has("until"));
+        assertEquals(30 * 257, s.getInt("v"));
+      }
+    assertThrows(IllegalArgumentException.class, () -> new RestPreset("X", 0, 0, 7, 20, 0, -1));
+    JSONObject cur =
+        new RestPreset("X", 0, 0, 7, 20, 30, 15)
+            .request()
+            .getJSONObject("state")
+            .getJSONObject("current");
+    assertFalse(cur.getJSONObject("color").has("duration"));
+  }
+
+  @Test
+  public void stopClearsBothOutputs() throws Exception {
+    JSONObject cur =
+        Rest2.change(new RestState(), "power", 0).getJSONObject("state").getJSONObject("current");
+    assertEquals(9998, cur.getJSONObject("color").getInt("id"));
+    assertEquals(19998, cur.getJSONObject("sound").getInt("id"));
+    for (String k : new String[] {"color", "sound"}) {
+      assertEquals("indefinite", cur.getJSONObject(k).getString("until"));
+      assertEquals(0, cur.getJSONObject(k).getInt("duration"));
+    }
+  }
+
+  @Test
+  public void pauseReportLeavesRoutineAndControlsIntact() throws Exception {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    RestLink l = a.rest;
+    l.state = RestPreset.load(a.mixes(), 0).state();
+    l.adjust = true;
+    JSONObject pause = new JSONObject().put("current", new JSONObject().put("paused", true));
+    l.observe(new JSONObject().put("state", pause));
+    assertNull(l.lastPlayback);
+    l.observe(deviceList(pause));
+    assertTrue(l.lastPlayback.contains("Paused"));
+    assertTrue(l.adjust);
+    assertEquals(7, l.state.track);
+    assertTrue(l.writes.isEmpty());
+  }
+
+  @Test
+  public void newSlotsReuseGapsAndReadOldMixes() throws Exception {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    android.content.SharedPreferences prefs = a.mixes();
+    prefs
+        .edit()
+        .clear()
+        .putString("mix2", "{name:'Old',rgb:123,level:50,volume:30,track:7}")
+        .commit();
+    assertEquals(0, RestPreset.load(prefs, 2).lightMinutes);
+    assertEquals(3, RestPreset.freeSlot(prefs));
+    for (int i = 3; i < 12; i++)
+      RestPreset.save(prefs, i, new RestPreset("Rain", 123, 70, 7, 30, 15, 60));
+    assertEquals(-1, RestPreset.freeSlot(prefs));
+    RestPreset.save(prefs, 4, null);
+    assertEquals(4, RestPreset.freeSlot(prefs));
+    a.editMix(11, RestPreset.load(prefs, 11));
+    assertEquals(15, a.lightMinutes);
+    assertEquals(60, a.soundMinutes);
+    assertTrue(a.rest.writes.isEmpty());
+    prefs.edit().clear().commit();
   }
 }
