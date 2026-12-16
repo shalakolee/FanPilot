@@ -1,10 +1,14 @@
-# Rest Remote 0.24 feature checklist
+# Rest Remote 0.25 feature checklist
 
 Hatch Rest 2nd Gen (HBREST2) · FanPilot Lab · Android 12 or later
 
-The plugin connects over Bluetooth without a Hatch account. This checklist describes the plugin. It does not imply every feature is supported by every Rest firmware.
+Choose Bluetooth for stock devices or Community Wi-Fi for replacement firmware. Neither requires a Hatch account. This checklist describes the plugin. It does not imply every feature is supported by every Rest firmware.
 
-## Available in the plugin
+## Community Wi-Fi
+
+See [connection and verification](plugins.md#community-wi-fi). The plugin reads live device state, controls RGBW lighting, effects, brightness, local sound playback, volume, pause, mute and loop, and reads, plays, creates and edits single-step touch-ring favorites. Multi-step favorites and schedules use the device page. These features require a compatible community build and a trusted local network.
+
+## Stock Bluetooth controls
 
 | Area | Controls | What to verify on the Rest |
 | --- | --- | --- |
@@ -16,13 +20,13 @@ The plugin connects over Bluetooth without a Hatch account. This checklist descr
 | Timers | Separate light and sound requests for 15, 30, 60 or 120 minutes | The Rest must implement the countdown. No phone alarm enforces it. |
 | Bluetooth | Nearby discovery, named saved devices, optional direct connection on launch, 15-minute connection hold, optional Reconnect on return, firmware details and reply counts | Recovery depends on the device and Android. Interrupted commands are never replayed automatically. |
 
-## Partial support
+## Stock Bluetooth partial support
 
 - **Existing favorites** — the plugin checks for reported lists and active routine IDs. You can pin a reported ID and ask to start it at step one. There is no verified way to retrieve the complete list over Bluetooth. A changed Bluetooth address can hide pins.
 - **Live status** — the plugin reads recognized playback, pause, color and volume reports when available. Otherwise controls show estimates. An acknowledgment cannot prove that the speaker or light changed.
 - **Adjusting a routine** — the plugin can request isolated changes without sending a new routine ID. A running routine may override them.
 
-## Missing controls
+## Missing on stock Bluetooth
 
 | Area | Still missing |
 | --- | --- |
@@ -40,4 +44,4 @@ The plugin connects over Bluetooth without a Hatch account. This checklist descr
 2. If silent, switch to **Device only** and tap **Rain** again. This omits the URL and uses the local playback request. A track must already be available on the Rest.
 3. Try **Silence** to stop audio. **Warm rain** tests the combined preset request and changes the light, too.
 
-Track links are enabled by default. Rest Remote sends a fixed HTTPS WAV address over Bluetooth. The Rest may contact the audio host over Wi-Fi. The plugin has no internet permission. The links came from the [community Rest catalog](https://github.com/dahlb/hatch_rest_api/blob/9fdd0b8/src/hatch_rest_api/const.py). All 19 responded to HTTP header checks during development. That check cannot establish Bluetooth playback.
+Track links are enabled by default. Rest Remote sends a fixed HTTPS WAV address over Bluetooth. The Rest may contact the audio host over Wi-Fi. Only Community Wi-Fi uses the plugin’s network permissions for device control. The links came from the [community Rest catalog](https://github.com/dahlb/hatch_rest_api/blob/9fdd0b8/src/hatch_rest_api/const.py). All 19 responded to HTTP header checks during development. That check cannot establish Bluetooth playback.

@@ -1,10 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <uses-permission android:name="android.permission.INTERNET"/>
+ <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
  <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
  <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
- <application android:theme="@android:style/Theme.Material.NoActionBar" android:label="Rest Remote" android:allowBackup="false" android:icon="@drawable/rest">
+ <application android:usesCleartextTraffic="true" android:theme="@android:style/Theme.Material.NoActionBar" android:label="Rest Remote" android:allowBackup="false" android:icon="@drawable/rest">
   <service android:name="com.fanpilot.hatch.RestSession" android:foregroundServiceType="connectedDevice" android:exported="false"/>
   <activity android:name="com.fanpilot.hatch.HatchActivity" android:exported="true">
    <intent-filter>
@@ -12,7 +14,7 @@
     <category android:name="android.intent.category.DEFAULT"/>
    </intent-filter>
    <meta-data android:name="com.fanpilot.plugin.VERSION" android:value="1"/>
-   <meta-data android:name="com.fanpilot.plugin.DESCRIPTION" android:value="Hatch Rest · Local Bluetooth"/>
+   <meta-data android:name="com.fanpilot.plugin.DESCRIPTION" android:value="Hatch Rest · Bluetooth and local Wi-Fi"/>
   </activity>
  </application>
 </manifest>

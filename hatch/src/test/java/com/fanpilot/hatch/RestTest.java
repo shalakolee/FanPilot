@@ -1507,4 +1507,189 @@ public class RestTest {
     l.close();
     assertEquals(0, l.reports.resultReplies);
   }
+
+  private JSONObject wifiState() throws Exception {
+    return new JSONObject(
+        "{name:'hatch-aabbcc',fw:'2026.12.71',rev:9,light:{on:true,b:38,rgbw:[255,88,31,0],effect:'none'},sound:{state:'playing',uri:'hatch-library:///Sleep_Sounds/Rain.wav',vol:16,loop:true}}");
+  }
+
+  @Test
+  public void acceptsOnlyLocalWifiHosts() {
+    for (String host :
+        new String[] {
+          "8.8.8.8",
+          "0.0.0.0",
+          "172.32.0.2",
+          "localhost",
+          "127.0.0.1",
+          "10.0.0.256",
+          "192.168.1.1:80",
+          "https://example.org",
+          "hatch.local@evil.org",
+          "10.0.00.4",
+          "10.0.0.1/x",
+          "10.0.0.1?key=xx"
+        }) assertNull(host, HatchLan.host(host));
+    assertEquals("hatch-aabbcc.local", HatchLan.host("http://Hatch-aabbcc.local/"));
+    assertEquals("192.168.1.90", HatchLan.host("192.168.1.90"));
+    assertEquals("172.31.4.9", HatchLan.host("172.31.4.9"));
+  }
+
+  @Test
+  public void touchRingSaveGuardsRevisionAndPlans() throws Exception {
+    JSONObject state = wifiState(),
+        items = new JSONObject("{rev:9,ring:[{name:'Test'},{name:'Morning',plan:{extra:[]}}]}");
+    JSONObject add = HatchLan.save(state, items, -1, "Reading");
+    assertFalse(add.has("i"));
+    assertEquals("ring_save", add.getString("op"));
+    JSONObject replace = HatchLan.save(state, items, 0, "Quiet");
+    assertEquals(0, replace.getInt("i"));
+    assertEquals(9, replace.getInt("rev"));
+    JSONObject step = replace.getJSONObject("step");
+    assertEquals("hatch-library:///Sleep_Sounds/Rain.wav", step.getString("uri"));
+    assertEquals(38, step.getInt("b"));
+    assertEquals(88, step.getJSONArray("rgbw").getInt(1));
+    assertThrows(org.json.JSONException.class, () -> HatchLan.save(state, items, 1, "No"));
+    items.put("rev", 10);
+    assertThrows(org.json.JSONException.class, () -> HatchLan.save(state, items, 0, "No"));
+  }
+
+  static class LanReply extends java.net.HttpURLConnection {
+    final String payload;
+    final java.io.ByteArrayOutputStream sent = new java.io.ByteArrayOutputStream();
+
+    LanReply(int status, String json) throws Exception {
+      super(new java.net.URL("http://192.168.1.2/"));
+      responseCode = status;
+      payload = json;
+    }
+
+    public void connect() {}
+
+    public void disconnect() {}
+
+    public boolean usingProxy() {
+      return false;
+    }
+
+    public int getResponseCode() {
+      return responseCode;
+    }
+
+    public java.io.OutputStream getOutputStream() {
+      return sent;
+    }
+
+    public java.io.InputStream getInputStream() {
+      return new java.io.ByteArrayInputStream(
+          payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+  }
+
+  @Test
+  public void wifiReadsWritesAndRefusesStaleSaveWithoutRetry() throws Exception {
+    LanReply challenge = new LanReply(401, ""),
+        state = new LanReply(200, wifiState().toString()),
+        ack = new LanReply(200, "{ok:true}"),
+        conflict = new LanReply(409, "{}");
+    ArrayDeque<LanReply> replies = new ArrayDeque<>(Arrays.asList(challenge, state, ack, conflict));
+    List<String> paths = new ArrayList<>();
+    HatchLan lan =
+        new HatchLan(
+            path -> {
+              paths.add(path);
+              return replies.remove();
+            },
+            "testpass");
+    assertEquals(38, lan.state().getJSONObject("light").getInt("b"));
+    assertFalse(challenge.getInstanceFollowRedirects());
+    assertNull(challenge.getRequestProperty("Authorization"));
+    assertTrue(state.getRequestProperty("Authorization").startsWith("Basic "));
+    lan.call("/api/do", HatchLan.light(0x3456ef, false));
+    assertEquals("POST", ack.getRequestMethod());
+    assertEquals("application/json", ack.getRequestProperty("Content-Type"));
+    assertEquals(
+        "[52,86,239,0]",
+        new JSONObject(ack.sent.toString("UTF-8")).getJSONArray("rgbw").toString());
+    assertThrows(
+        HatchLan.Failure.class, () -> lan.call("/api/do", HatchLan.json("op", "ring_save")));
+    assertEquals(Arrays.asList("/api/state", "/api/state", "/api/do", "/api/do"), paths);
+  }
+
+  @Test
+  public void wifiModeDoesNotLeakIntoStockBluetooth() throws Exception {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    a.root.findViewWithTag("Community Wi-Fi").performClick();
+    assertTrue(a.lan.active);
+    assertNull(a.rest.gatt);
+    a.lan.state = wifiState();
+    a.lan.password = "private";
+    a.lan.items = new JSONObject("{rev:9,ring:[]}");
+    a.render();
+    String before = a.lan.signature();
+    a.lan.state.getJSONObject("light").put("b", 71);
+    assertNotEquals(before, a.lan.signature());
+    assertFalse(a.lan.report().contains("private"));
+    a.lan.running = true;
+    a.lan.send(HatchLan.light(0, true));
+    a.lan.ui.postDelayed(a.lan.poll, 2000);
+    a.lan.select(false);
+    assertNull(a.lan.state);
+    assertFalse(a.lan.ui.hasCallbacks(a.lan.poll));
+    assertTrue(a.lan.pending.isEmpty());
+    assertEquals("", a.lan.password);
+  }
+
+  @Test
+  public void wifiFavoriteEditPreservesUntouchedFields() throws Exception {
+    JSONObject state = wifiState();
+    JSONObject old =
+        new JSONObject(
+            "{name:'Original',rgbw:[0,0,0,255],on:true,b:22,clock:17,vol:14,loop:false,uri:'hatch-library:///Sleep_Sounds/Ocean.wav',effect:'candle'}");
+    JSONObject list = HatchLan.json("rev", 9, "ring", new org.json.JSONArray().put(old));
+    JSONObject draft = HatchLan.draft(state, old, -1, 42, old.getString("uri"), 16);
+    JSONObject step = HatchLan.save(draft, list, 0, "Renamed").getJSONObject("step");
+    assertEquals(42, step.getInt("b"));
+    assertEquals(17, step.getInt("clock"));
+    assertEquals("candle", step.getString("effect"));
+    assertFalse(step.getBoolean("loop"));
+    assertEquals(255, step.getJSONArray("rgbw").getInt(3));
+    assertEquals(22, old.getInt("b"));
+    assertEquals(
+        "none",
+        HatchLan.draft(state, old, 0xff22aa, 41, "", 16)
+            .getJSONObject("light")
+            .getString("effect"));
+  }
+
+  @Test
+  public void communityPageRefreshesAfterChange() throws Exception {
+    HatchActivity a = Robolectric.buildActivity(HatchActivity.class).setup().get();
+    LanPage page = a.lan;
+    page.select(true);
+    page.address = "192.168.0.10";
+    JSONObject initial = wifiState();
+    page.state = initial;
+    JSONObject changed = wifiState();
+    changed.getJSONObject("light").put("b", 60);
+    LanReply write = new LanReply(200, "{ok:true}"),
+        read = new LanReply(200, changed.toString()),
+        ring = new LanReply(200, "{rev:9,ring:[]}");
+    List<String> paths = new ArrayList<>();
+    page.api =
+        new HatchLan(
+            path -> {
+              paths.add(path);
+              return path.equals("/api/do") ? write : path.equals("/api/state") ? read : ring;
+            },
+            "");
+    page.send(HatchLan.json("op", "light", "on", true, "b", 60));
+    page.io.submit(() -> {}).get(4, java.util.concurrent.TimeUnit.SECONDS);
+    advance(30);
+    assertEquals(Arrays.asList("/api/do", "/api/state", "/api/items"), paths);
+    assertEquals(60, page.state.getJSONObject("light").getInt("b"));
+    assertTrue(page.ui.hasCallbacks(page.poll));
+    page.select(false);
+    page.io.shutdownNow();
+  }
 }

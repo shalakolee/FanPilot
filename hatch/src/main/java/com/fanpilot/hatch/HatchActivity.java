@@ -14,6 +14,7 @@ import java.util.*;
 public final class HatchActivity extends Activity {
   final HatchActivity a = this;
   RestLink rest;
+  LanPage lan;
   String pendingAddress;
   boolean freshLaunch;
 
@@ -56,7 +57,8 @@ public final class HatchActivity extends Activity {
     if (BG == 0xffeff5f4 && getWindow().getInsetsController() != null)
       getWindow().getInsetsController().setSystemBarsAppearance(24, 24);
     rest = RestSession.current != null ? RestSession.current : new RestLink(this);
-    freshLaunch = saved == null && !rest.staying();
+    lan = new LanPage(this);
+    freshLaunch = saved == null && !rest.staying() && !lan.active;
     BluetoothDevice previous = (BluetoothDevice) getLastNonConfigurationInstance();
     if (previous != null && !rest.staying()) {
       rest.target = previous;
@@ -75,6 +77,7 @@ public final class HatchActivity extends Activity {
     }
     rest.screen = this;
     rest.resume();
+    lan.resume();
     if (freshLaunch) {
       freshLaunch = false;
       String address = rest.preferred();
@@ -88,6 +91,7 @@ public final class HatchActivity extends Activity {
   }
 
   public void onStop() {
+    lan.stop();
     revealMessages = false;
     root.removeCallbacks(tick);
     if (rest.screen == this) {
@@ -105,6 +109,7 @@ public final class HatchActivity extends Activity {
 
   @Override
   public void onDestroy() {
+    lan.io.shutdownNow();
     if (rest.screen == this) rest.screen = null;
     if (rest.screen == null && !rest.staying()) rest.close();
     super.onDestroy();
@@ -199,6 +204,15 @@ public final class HatchActivity extends Activity {
         }
       };
 
+  public boolean dispatchTouchEvent(MotionEvent e) {
+    if (lan != null && lan.active) {
+      if (e.getActionMasked() == MotionEvent.ACTION_DOWN) lan.touch = true;
+      if (e.getActionMasked() == MotionEvent.ACTION_UP
+          || e.getActionMasked() == MotionEvent.ACTION_CANCEL) lan.touch = false;
+    }
+    return super.dispatchTouchEvent(e);
+  }
+
   TextView connectionCounts;
 
   void updateCounts() {
@@ -215,9 +229,16 @@ public final class HatchActivity extends Activity {
     int gutter = dp(Math.max(16, (getResources().getConfiguration().screenWidthDp - 900) / 2));
     root.setPadding(gutter, dp(12), gutter, dp(32));
     label(root, "Rest Remote", 30, INK);
-    hint(root, "v0.24  ·  Hatch Rest  ·  Local Bluetooth");
+    hint(root, "v0.25  ·  Hatch Rest  ·  " + (lan.active ? "Local Wi-Fi" : "Local Bluetooth"));
+    if (draft == null) {
+      LinearLayout modes = box(root, true);
+      action(modes, "Bluetooth", lan.active ? CHIP : MINT, () -> lan.select(false));
+      action(modes, "Community Wi-Fi", lan.active ? MINT : CHIP, () -> lan.select(true))
+          .setTag("Community Wi-Fi");
+    }
     if (draft == null) logControls();
     if (draft != null) editor();
+    else if (lan.active) lan.page();
     else restPage();
     small(root, "Back to FanPilot", this::finish);
   }
@@ -233,7 +254,8 @@ public final class HatchActivity extends Activity {
             () -> {
               getSystemService(android.content.ClipboardManager.class)
                   .setPrimaryClip(
-                      android.content.ClipData.newPlainText("Rest Remote log", rest.logReport()));
+                      android.content.ClipData.newPlainText(
+                          "Rest Remote log", lan.active ? lan.report() : rest.logReport()));
               Toast.makeText(this, "Log copied", Toast.LENGTH_SHORT).show();
             })
         .setTag("Copy log");
@@ -300,7 +322,7 @@ public final class HatchActivity extends Activity {
       }
     }
     a.section(card, "Shareable log");
-    TextView preview = label(card, rest.logReport(), 12, INK);
+    TextView preview = label(card, lan.active ? lan.report() : rest.logReport(), 12, INK);
     preview.setTypeface(Typeface.MONOSPACE);
     preview.setTextIsSelectable(true);
   }

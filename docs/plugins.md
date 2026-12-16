@@ -2,12 +2,24 @@
 
 Install FanPilot Lab on Android 12 or later. Its package and settings are separate from the stable app. Stable updates are disabled in Lab. Keep Play Protect enabled and stop if Android blocks an installation.
 
-## Connect a Hatch Rest
+## Community Wi-Fi
+
+Rest Remote 0.25 adds a native local remote for the [community firmware](https://github.com/redi2001/hatch-rest-esphome/tree/home). This APK only updates the phone plugin. The stock Rest continues to use **Bluetooth**. FanPilot Lab itself needs no update.
+
+1. **Check compatibility first.** Use the [community install guide](https://github.com/redi2001/hatch-rest-esphome/blob/home/docs/install.md) on a Bluetooth-equipped computer on the same Wi-Fi. Its Find step identifies the model without flashing. HBREST2 firmware 7.1.651 meets the documented minimum of 7.1.503. The guide lists 7.1.650 as tested on this model. Replacing firmware stops Hatch Sleep integration and [returning to the original app is not guaranteed](https://github.com/redi2001/hatch-rest-esphome/blob/home/docs/faq.md). Skip installation if the Rest already runs the community release.
+2. **Connect.** Finish local setup in the device’s own page. Open **FanPilot Lab → Settings → Plugins → Rest Remote → Community Wi-Fi**. Enter its private IPv4 address or .local name and the local device password if enabled. If the name fails, use the IP address shown by the installer. The plugin remembers the last successful address and selected mode. Switching modes disconnects the other transport and stops Bluetooth return mode.
+3. **Verify.** Set volume low. Change brightness from the physical controls and check the plugin updates. Choose a color, select a sound from an installed folder and try pause and resume. The plugin reads state about every two seconds while open and after commands. Wi-Fi reads pause in the background and during edits.
+4. **Save favorites.** Set light and sound, then use **Save current mix**. Choose **Edit** on an existing single-step favorite to adjust its settings without starting playback. To replace its audio, play a local track first and select **Use playing sound**. A changed device revision prevents stale edits. Reconnect and review before retrying. Use **Device page** for multi-step routines, schedules and importing supported Hatch favorites.
+5. **Network and privacy.** Android requires INTERNET and ACCESS_NETWORK_STATE for local HTTP. Use trusted Wi-Fi and a unique device password. HTTP is unencrypted. The plugin resolves a private IPv4 address on Wi-Fi and disables HTTP redirects. The password is held in activity memory only. The device page opens in your browser. No cloud account or Home Assistant connection is required.
+
+The integration targets the [2026.12.71 device API](https://github.com/redi2001/hatch-rest-esphome/tree/2026.12.71/esphome/components/hatch_web). It reads `/api/state`, `/api/items` and `/api/library` and posts control requests to `/api/do`. Simulated responses have been tested. Physical hardware verification is pending.
+
+## Connect a stock Hatch Rest
 
 1. Install the separate Rest Remote APK. It has no launcher icon. Open FanPilot Lab and choose **Settings → Plugins → Rest Remote**. The plugin is also available during initial room setup.
 2. Close Hatch Sleep, enable Bluetooth, tap **Find nearby Rest** and grant Nearby devices to Rest Remote. Select your device. Connecting alone sends no light or sound change.
 3. On HBREST2, check **On this Rest** for routine IDs after connecting. No touch ring interaction is needed for this check. Start at low volume before choosing a sound. See the [feature checklist and sound test](rest-features.md).
-4. Use **Manage in Android** to remove the plugin. It owns its Bluetooth connection and requests no internet permission or Hatch login.
+4. Use **Manage in Android** to remove the plugin. Rest Remote owns both connections and requires no Hatch account.
 
 ### Share a Bluetooth log
 
@@ -19,7 +31,7 @@ Follow the command number from **Action** to **TX queued** for the outgoing sett
 
 ### Can Rest Remote control an HBREST2 directly over home Wi-Fi?
 
-No account-free local Wi-Fi control path was identified in Hatch Sleep 6.49.1 (Android build 10141). Rest Remote 0.24 uses Bluetooth for commands. The Rest itself may still use Wi-Fi for audio downloads. In addition to Bluetooth scan and connect permissions, the plugin declares a connected-device foreground service and notification permission. It has no internet permission.
+No account-free local Wi-Fi control path was identified in Hatch Sleep 6.49.1 (Android build 10141). For stock firmware Rest Remote uses Bluetooth for commands. The Rest itself may still use Wi-Fi for audio downloads. In addition to Bluetooth scan and connect permissions, the plugin declares a connected-device foreground service and notification permission. The network permissions are for community firmware control.
 
 Rea and DEX inspection found the following paths.
 
@@ -44,7 +56,7 @@ Rea and DEX inspection of Hatch Sleep 6.49.1 traced `CustomizeNightlightColorVie
 
 The app's Bluetooth connection and reconnection listeners both reference `SHADOW_GOT_DELTA`. The observed event has no RGB, intensity or command identifier. It cannot establish whether a particular write took effect, whether the cloud overrode it, or why the light went out.
 
-### Check for saved routines (Rest Remote 0.24)
+### Check for saved routines (Rest Remote 0.25)
 
 Connect and leave the touch ring alone. The plugin listens for lists in Bluetooth reports and attempts one read if the Rest advertises read support on its JSON channel. **Read preset list** repeats that check when available. No command starts or changes playback during discovery.
 
@@ -95,7 +107,7 @@ Edits during the 2.2 seconds after an acknowledgment are combined into one pendi
 
 Choosing an ID asks to start at step 1 and may play at the routine's own volume. No routine starts on connection.
 
-Under **Bluetooth feedback**, tap **Refresh counts** after changing a routine. JSON replies include acknowledgments. Text counts incoming UART notifications. Playback reports count messages with recognized playback fields under `state.reported.current`. Counts reset on reconnect. Light and audio are still estimates when the device supplies no readings. No raw messages are logged. No Hatch account, internet permission, UART writes or setup commands are used by the plugin.
+Under **Bluetooth feedback**, tap **Refresh counts** after changing a routine. JSON replies include acknowledgments. Text counts incoming UART notifications. Playback reports count messages with recognized playback fields under `state.reported.current`. Counts reset on reconnect. Light and audio are still estimates when the device supplies no readings. No raw messages are logged. The stock Bluetooth controls use no Hatch account, UART writes or setup commands.
 
 ### Presets for Rest 2nd Gen
 

@@ -96,7 +96,7 @@ final class RestLink {
   int directReads, unparsedReads;
 
   String presetReport() {
-    return "Rest Remote 0.24 · Connection report\n" + presetCounts();
+    return "Rest Remote 0.25 · Connection report\n" + presetCounts();
   }
 
   String presetCounts() {
